@@ -95,6 +95,13 @@ def cmd_build(cfg, failed: list[dict] | None = None) -> Path:
                 pages = build_pages(cfg, store.conn, translator, front + [x[3] for x in rest], by_link, now,
                                     profiles)
                 log.info("Pagine interne pronte in %.0fs", time.monotonic() - t0)
+                # storie la cui unica fonte leggibile è una pagina per abbonati: scartate
+                dropped = sum(1 for st in front + [x[3] for x in rest] if st.get("_drop"))
+                for sec in digest["sections"]:
+                    sec["stories"] = [st for st in sec["stories"] if not st.get("_drop")]
+                library = {sid: [st for st in items if not st.get("_drop")] for sid, items in library.items()}
+                if dropped:
+                    log.info("Storie scartate (pagina riservata agli abbonati): %d", dropped)
         elif s.full_text:
             log.warning("%s non impostata: sito pubblico, gli articoli si aprono sul sito della testata",
                         s.site_password_env)

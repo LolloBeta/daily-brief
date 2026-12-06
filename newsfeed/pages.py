@@ -34,6 +34,7 @@ REASONS = {
     "gnews": "la notizia arriva da Google News, che non fornisce il collegamento diretto all’articolo",
     "queued": "il testo verrà scaricato a uno dei prossimi aggiornamenti",
     "error": "il sito non ha risposto",
+    "paywall_page": "la pagina è riservata agli abbonati",
     "too_big": "il documento PDF è troppo grande per essere scaricato",
     "pdf_error": "il PDF non è leggibile automaticamente (protetto o scansionato)",
 }
@@ -157,6 +158,9 @@ def build_pages(cfg, conn, translator, stories: list[dict], articles_by_link: di
                     _switch_lead(st, a, best)
                     switched += 1
         _reclassify(st, arts, articles_by_link.get(st["link"]), profiles, s.short_story_chars)
+        lead_p = profiles.get(st["link"])
+        if lead_p is not None and lead_p.status == "paywall_page":
+            st["_drop"] = True  # contenuto per abbonati e nessun'altra fonte leggibile: si scarta
     if switched:
         log.info("Fonte principale cambiata in %d storie (testo più completo o leggibile nel sito)", switched)
 

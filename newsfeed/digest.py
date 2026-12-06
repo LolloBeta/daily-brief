@@ -55,8 +55,18 @@ def _is_junk(a: Article) -> bool:
     """Titoli che non sono notizie: "AP News Search", "On Our Radar", "Newsletter"… (meno di 3 parole
     significative). Si giudica solo sul testo inglese (originale o tradotto), per non scartare per errore
     titoli in alfabeti diversi non ancora tradotti."""
+    if _PODCAST.search(a.title) or "/podcast" in a.link.lower():
+        return True  # puntate di podcast: non sono notizie
     text = a.title if a.lang in ("", "en") else a.title_en
     return text is not None and len(tokenize(text)) < 3
+
+
+_PODCAST = re.compile(r"^\s*(ep\.?|episodio|episode|puntata|folge|épisode)\s*\d+\b", re.I)
+
+
+def _subscriber(a: Article, profiles: dict | None) -> bool:
+    p = (profiles or {}).get(a.link)
+    return p is not None and p.status == "paywall_page"
 
 
 def _readable(st: Story) -> bool:
@@ -254,7 +264,7 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
 
     if translator is not None:
         _pivot_titles(articles, translator)
-    articles = _route(cfg, [a for a in articles if not _is_junk(a)])
+    articles = _route(cfg, [a for a in articles if not _is_junk(a) and not _subscriber(a, profiles)])
 
     def keep(st: Story) -> bool:
         # storie leggibili: sempre; solo titolo: solo se almeno un titolo dice la notizia da solo
@@ -330,7 +340,7 @@ def build_library(cfg: Config, articles: list[Article], now: datetime, translato
     arts = _filter(arts, s.exclude_keywords)
     if translator is not None:
         _pivot_titles(arts, translator, cached_only=True)  # la finestra recente è già tradotta
-    arts = _route(cfg, [a for a in arts if not _is_junk(a)])
+    arts = _route(cfg, [a for a in arts if not _is_junk(a) and not _subscriber(a, profiles)])
 
     def keep(st: Story) -> bool:
         return (not s.hide_teaser_titles or _readable(st)

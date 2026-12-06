@@ -273,3 +273,21 @@ def test_international_stories_are_split_by_region():
     assert "geopolitica" not in got                                     # sezione nascosta
     for region, h in heads.items():
         assert got[region] == [h], (region, got)
+
+
+def test_subscriber_pages_promos_and_podcasts_are_dropped():
+    from newsfeed.digest import _is_junk
+    from newsfeed.fulltext import clean_blocks, subscriber_only
+
+    post = [("p", "Da un post indignato su Facebook, due considerazioni sull’italiano neostandard."),
+            ("h", "Abbonati al"),
+            ("p", "Questa pagina fa parte dei contenuti visibili agli abbonati del Post. Se lo sei puoi accedere.")]
+    assert subscriber_only(post)
+    assert not subscriber_only([("p", "Il governo ha approvato la manovra, ha detto il ministro. " * 5)])
+    promo = [("p", "A Natale, regala l’abbonamento al Post: un anno con tutti i podcast. Regala il Post"),
+             ("p", "Il Consiglio dei ministri ha approvato il decreto sulle bollette, con 2,5 miliardi. " * 3)]
+    assert [t for _, t in clean_blocks(promo, "Titolo")][0].startswith("Il Consiglio")
+    assert _is_junk(_a("https://www.ilpost.it/episodes/x", "Ep. 179 – L’italiano neostandard", "economia",
+                       lang="it"))
+    assert _is_junk(_a("https://x.test/podcast/1", "Una puntata qualunque sul bilancio", "economia", lang="it"))
+    assert not _is_junk(_a("https://x.test/a", "EU agrees 20th sanctions package against Russia", "geopolitica"))

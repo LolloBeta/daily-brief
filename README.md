@@ -453,6 +453,9 @@ Test: `pip install pytest && python -m pytest -q`.
   riportata solo da media governativi.
 - **Logo e icona**: icona per la scheda del browser e per la schermata Home del telefono, anteprima nei link condivisi.
 - **Siti a pagamento**: solo canali legittimi per uso personale (feed per abbonati, newsletter ricevute via email).
+- **Ultim'ora**: un giro leggero ogni ora (solo titoli delle agenzie: ANSA, Reuters, AP; eventualmente account
+  scelti su Bluesky, che ha un'API aperta e gratuita) per una striscia "Ultim'ora" in cima al sito. X no: i suoi
+  termini vietano lo scraping e l'API ufficiale è a pagamento per ogni post letto.
 - **Dominio** (facoltativo, ~10 €/anno) per un indirizzo più semplice.
 - **Traduzione**: valutare un modello più grande (NLLB 1.3B) per cinese, arabo e russo, se i tempi del giro lo permettono.
 

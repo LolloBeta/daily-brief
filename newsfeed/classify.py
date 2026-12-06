@@ -232,7 +232,12 @@ def load_profiles(conn, articles: list[Article], news: set[str] | None = None) -
         if a is None or link in out:
             continue
         if status == "ok":
-            text = "\n\n".join(t for _, t in json.loads(blocks))
+            from .fulltext import subscriber_only
+            bl = [tuple(b) for b in json.loads(blocks)]
+            if subscriber_only(bl):
+                out[link] = Profile(0, "paywall_page")
+                continue
+            text = "\n\n".join(t for _, t in bl)
             out[link] = profile_from_text(a, text, "ok", news)
         else:
             out[link] = profile_from_text(a, "", status, news)

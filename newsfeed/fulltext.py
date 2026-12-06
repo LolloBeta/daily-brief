@@ -106,6 +106,25 @@ _CTA = re.compile(
     r"lesen sie auch|mehr zum thema|abonnieren|folgen sie|lire aussi|abonnez|suivez|regardez|"
     r"lea también|suscríbete|síguenos|siga|assine)\b|youtube|newsletter|podcast|whatsapp|telegram channel",
     re.I)
+# pagine che mostrano solo l'invito ad abbonarsi al posto del testo (il controllo di lunghezza non basta: il
+# messaggio del Post, con titolo e sommario, supera i 600 caratteri)
+_SUBSCRIBER = re.compile(
+    r"contenuti (visibili|riservati) (solo )?agli abbonati|riservat[oa] agli abbonati|articolo riservato|"
+    r"per continuare a leggere|questo contenuto è riservato|subscribers only|for subscribers|subscribe to continue|"
+    r"subscribe to read|this (article|content) is (only )?(available|reserved) (to|for) (subscribers|members)|"
+    r"nur für abonnenten|réservé aux abonnés|article réservé|exclusivo para suscriptores|solo para suscriptores",
+    re.I)
+# blocchi promozionali dentro il testo ("A Natale, regala l'abbonamento al Post…")
+_PROMO = re.compile(
+    r"regala l['’]abbonamento|abbonati al post|abbonati per (leggere|continuare)|sostieni il (nostro )?giornalismo|"
+    r"diventa abbonat|support (our|independent) journalism|become a (member|subscriber)|subscribe (now|today) for|"
+    r"unterstützen sie unseren journalismus|abonnez-vous pour", re.I)
+
+
+def subscriber_only(blocks: list[tuple[str, str]]) -> bool:
+    return any(_SUBSCRIBER.search(t) for _, t in blocks)
+
+
 _EMAIL_MASK = re.compile(r"\s*\[email(?:&#160;|\s)*protected\]\s*", re.I)
 
 
@@ -123,6 +142,8 @@ def clean_blocks(blocks: list[tuple[str, str]], title: str) -> list[tuple[str, s
         text = _EMAIL_MASK.sub(" ", text).strip()
         if not text or (t and _norm(text) == t):
             continue
+        if len(text) < 400 and _PROMO.search(text):
+            continue  # pubblicità dell'abbonamento in mezzo al testo
         if not started:
             if kind == "p" and len(text) >= 120:
                 started = True
@@ -310,7 +331,10 @@ class FullTextFetcher:
                                 (link,)).fetchone()
         if not row:
             return None
-        return FullText(link, row[0], [tuple(b) for b in json.loads(row[1])], row[2], row[3] or "html", row[4])
+        blocks = [tuple(b) for b in json.loads(row[1])]
+        if row[0] == "ok" and subscriber_only(blocks):  # salvate prima del controllo
+            return FullText(link, "paywall_page", [])
+        return FullText(link, row[0], blocks, row[2], row[3] or "html", row[4])
 
     def _save(self, ft: FullText) -> None:
         self.conn.execute(
@@ -376,6 +400,8 @@ class FullTextFetcher:
             log.info("Estrazione fallita (%s): %s", link, exc)
             return FullText(link, "error", [])
         ft = FullText(link, "ok", blocks, image)
+        if subscriber_only(blocks):
+            return FullText(link, "paywall_page", [])  # al posto del testo, l'invito ad abbonarsi
         if ft.chars < self.min_chars:
             # scheda di un paper o report: la sintesi sta nel PDF collegato
             pdf = pdf_link_in(r.text, r.url) if pdf_ok else None
@@ -408,7 +434,7 @@ class FullTextFetcher:
                 robots = Robots(session, self.timeout)
                 for ft in pool.map(lambda l: self._fetch_one(l, session, robots, l in pdf_ok), todo):
                     out[ft.link] = ft
-                    if ft.status in ("ok", "robots", "short", "not_html", "too_big", "pdf_error") \
+                    if ft.status in ("ok", "robots", "short", "not_html", "too_big", "pdf_error", "paywall_page") \
                             or ft.status.startswith("http_4"):
                         self._save(ft)  # gli errori temporanei (rete, 5xx) si ritentano al giro dopo
             self.conn.commit()
