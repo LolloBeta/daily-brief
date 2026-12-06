@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS articles (
     image      TEXT,
     role       TEXT NOT NULL DEFAULT 'news',
     lang       TEXT NOT NULL DEFAULT '',
-    access     TEXT NOT NULL DEFAULT 'free'
+    access     TEXT NOT NULL DEFAULT 'free',
+    content    TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS translations (
     src    TEXT NOT NULL,
@@ -74,6 +75,8 @@ class Store:
             self.conn.execute("ALTER TABLE articles ADD COLUMN lang TEXT NOT NULL DEFAULT ''")
         if "access" not in cols:
             self.conn.execute("ALTER TABLE articles ADD COLUMN access TEXT NOT NULL DEFAULT 'free'")
+        if "content" not in cols:
+            self.conn.execute("ALTER TABLE articles ADD COLUMN content TEXT NOT NULL DEFAULT ''")
 
     def close(self) -> None:
         self.conn.close()
@@ -90,8 +93,8 @@ class Store:
         before = self.count()
         self.conn.executemany(
             """
-            INSERT INTO articles (link, source, outlet, section, title, summary, published, first_seen, weight, paywall, image, role, lang, access)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO articles (link, source, outlet, section, title, summary, published, first_seen, weight, paywall, image, role, lang, access, content)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(link) DO UPDATE SET
                 title     = excluded.title,
                 summary   = CASE WHEN excluded.summary <> '' THEN excluded.summary ELSE articles.summary END,
@@ -104,10 +107,11 @@ class Store:
                 image     = COALESCE(excluded.image, articles.image),
                 role      = excluded.role,
                 lang      = excluded.lang,
-                access    = excluded.access
+                access    = excluded.access,
+                content   = CASE WHEN excluded.content <> '' THEN excluded.content ELSE articles.content END
             """,
             [
-                (a.link, a.source, a.outlet, a.section, a.title, a.summary, _iso(a.published), now_s, a.weight, int(a.paywall), a.image, a.role, a.lang, a.access)
+                (a.link, a.source, a.outlet, a.section, a.title, a.summary, _iso(a.published), now_s, a.weight, int(a.paywall), a.image, a.role, a.lang, a.access, a.content)
                 for a in articles
             ],
         )
@@ -121,14 +125,15 @@ class Store:
         """Articoli pubblicati (o, se senza data, visti per la prima volta) dopo `since`."""
         rows = self.conn.execute(
             """
-            SELECT source, outlet, section, title, link, summary, COALESCE(published, first_seen), weight, paywall, image, role, lang, access
+            SELECT source, outlet, section, title, link, summary, COALESCE(published, first_seen), weight, paywall, image, role, lang, access, content
             FROM articles WHERE COALESCE(published, first_seen) >= ?
             """,
             (_iso(since),),
         ).fetchall()
         return [
             Article(source=r[0], outlet=r[1], section=r[2], title=r[3], link=r[4], summary=r[5],
-                    published=_dt(r[6]), weight=r[7], paywall=bool(r[8]), image=r[9], role=r[10], lang=r[11], access=r[12])
+                    published=_dt(r[6]), weight=r[7], paywall=bool(r[8]), image=r[9], role=r[10], lang=r[11], access=r[12],
+                    content=r[13])
             for r in rows
         ]
 

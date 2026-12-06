@@ -10,6 +10,7 @@ Ogni storia compare una sola volta nella pagina.
 """
 from __future__ import annotations
 
+import json
 import shutil
 from datetime import date, datetime
 from html import escape
@@ -167,6 +168,42 @@ details.src em{font-style:normal;color:var(--muted);font-size:11.5px}
 .side li .pw{margin-right:2px}
 .empty{font:italic 400 16px/1.4 var(--serif);color:var(--muted);padding:6px 0 20px}
 
+/* --- aggiornamento --- */
+.upd{flex:1;text-align:center}
+#refresh{font:600 12px/1 var(--sans);color:var(--red);background:none;border:1px solid var(--red);padding:5px 8px;cursor:pointer}
+#refresh:disabled{opacity:.6;cursor:default}
+nav.sections a.on{color:var(--red)}
+.sec-title small a.all{color:var(--red);font-weight:600}
+
+/* --- pagine di sezione (stile quotidiano) --- */
+.sp-title{font:700 46px/1 var(--serif);text-transform:uppercase;letter-spacing:.01em;margin:40px 0 0;padding-bottom:22px;
+  border-bottom:1px solid var(--strong)}
+.sp-intro{font:400 13.5px/1.4 var(--sans);color:var(--muted);margin:10px 0 0}
+.sp-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:56px;padding-top:30px}
+.sp-day{font:700 13px/1 var(--sans);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:10px 0 0;
+  padding:14px 0 0}
+.sp-row{display:grid;grid-template-columns:minmax(0,1fr) 46%;gap:28px;padding:28px 0;border-bottom:1px solid var(--rule)}
+.sp-row.noimg{grid-template-columns:1fr}
+.sp-row .kicker{text-transform:uppercase;letter-spacing:.06em;font-weight:600;font-size:12px}
+.sp-row h2{font:400 33px/1.18 var(--serif);letter-spacing:-.01em;margin:6px 0 16px}
+.sp-row h2 a:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.sp-sum{font:400 15.5px/1.55 var(--sans);color:var(--ink2);margin:0 0 18px}
+.sp-by{font:400 13px/1.4 var(--sans);color:var(--muted);margin:0;display:flex;flex-wrap:wrap;gap:4px 14px}
+.sp-by b{color:var(--red);font-weight:600}
+.sp-row .fig{aspect-ratio:4/3}
+.sp-side h4{font:700 17px/1.2 var(--sans);margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--strong)}
+.sp-side ol{margin:0 0 30px;padding-left:22px}
+.sp-side li{font:500 16px/1.3 var(--serif);margin:0 0 14px}
+.sp-side li small{display:block;font:400 12px/1.3 var(--sans);color:var(--muted);margin-top:3px}
+.sp-side .others a{display:block;font:600 14px/1 var(--sans);text-transform:uppercase;letter-spacing:.05em;padding:11px 0;
+  border-bottom:1px solid var(--rule)}
+.pager{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:26px 0;font:600 14px/1 var(--sans)}
+.pager a{color:var(--red)}
+.pager span{color:var(--muted);font-weight:400}
+@media (max-width:1000px){.sp-grid{grid-template-columns:1fr}.sp-side{display:none}}
+@media (max-width:720px){.sp-title{font-size:32px}.sp-row{grid-template-columns:1fr;gap:14px}.sp-row .fig{order:-1}
+  .sp-row h2{font-size:25px}.upd{display:none}}
+
 /* --- footer --- */
 footer{margin-top:40px;padding-bottom:50px;font:400 13px/1.55 var(--sans);color:var(--muted)}
 footer .cols{display:grid;grid-template-columns:2fr 1fr;gap:40px;border-top:1px solid var(--strong);padding-top:22px}
@@ -210,6 +247,16 @@ footer .wm{font:700 22px/1 var(--serif);color:var(--ink);margin-bottom:10px}
 
 
 # ---------------------------------------------------------------------------------------------
+# impostato da render_site: dati del giro per la barra "Aggiornato alle … · Aggiorna ora"
+_RUN: dict = {}
+MESI_BREVI = ["GEN", "FEB", "MAR", "APR", "MAG", "GIU", "LUG", "AGO", "SET", "OTT", "NOV", "DIC"]
+
+
+def short_date(iso: str, tz: str) -> str:
+    dt = datetime.fromisoformat(iso).astimezone(ZoneInfo(tz))
+    return f"{dt.day} {MESI_BREVI[dt.month - 1]} {dt.strftime('%y')}"
+
+
 def italian_date(d: date) -> str:
     return f"{GIORNI[d.weekday()]} {d.day} {MESI[d.month - 1]} {d.year}"
 
@@ -399,8 +446,10 @@ def _section(sec: dict, stories: list[dict], ctx: _Ctx) -> str:
     titles = [s for s in stories if not s.get("readable", True)]
     order = "per copertura" if sec["rank"] == "coverage" else f'più recenti · ultime {sec.get("window_hours", 30):g} ore'
     counts = f"{len(readable)} da leggere" + (f" · {len(titles)} solo titolo" if titles else "")
+    more = (f' · <a class="all" href="{_RUN.get("prefix", "")}sezione/{escape(sec["id"])}/index.html">Tutte le notizie →</a>'
+            if _RUN.get("sections") else "")
     head = (f'<h2 class="sec-title" id="{escape(sec["id"])}"><span>{escape(sec["title"])}</span>'
-            f'<small>{counts} · {order}</small></h2>')
+            f'<small>{counts} · {order}{more}</small></h2>')
     if not stories:
         return f'<section class="sec">{head}<p class="empty">Nessun’altra notizia in questa sezione.</p></section>'
 
@@ -482,8 +531,17 @@ def _masthead(cfg: Config, d: dict | None, prefix: str, nav: str = "") -> str:
         gen = datetime.fromisoformat(d["generated_at"]).astimezone(ZoneInfo(d["timezone"])).strftime("%H:%M")
         tagline = (f'<p class="tagline">{s["articles"]} articoli da {s["outlets"]} testate nelle ultime '
                    f'{d["window_hours"]:g} ore → {s["stories_shown"]} storie · aggiornato alle {gen}</p>')
+    upd = ""
+    if _RUN.get("generated_at"):
+        gen = datetime.fromisoformat(_RUN["generated_at"]).astimezone(ZoneInfo(_RUN["timezone"]))
+        cfg_json = escape(json.dumps({"repo": _RUN.get("repo", ""), "token": _RUN.get("token", "")}))
+        btn = (f'<button id="refresh" type="button" data-cfg="{cfg_json}">Aggiorna ora</button>'
+               if _RUN.get("repo") else "")
+        upd = (f'<span class="upd">Aggiornato {gen.strftime("%d/%m alle %H:%M")} · ogni {_RUN.get("hours", 8)} ore'
+               f'{" · " + btn if btn else ""}</span>')
+        day = day or italian_date(gen.date()).capitalize()
     return (
-        f'<header class="wrap"><div class="topbar"><span>{day}</span><span>'
+        f'<header class="wrap"><div class="topbar"><span>{day}</span>{upd}<span>'
         f'<a href="{prefix}archive/index.html">Archivio</a><a href="{prefix}feed.xml">Feed RSS</a></span></div>'
         f'<div class="brand"><a class="wordmark" href="{prefix}index.html">{_wordmark(cfg.settings.site_title)}</a>{tagline}</div>'
         f'{nav}</header>'
@@ -505,11 +563,20 @@ def _footer(cfg: Config, d: dict | None, prefix: str) -> str:
     )
 
 
+def _nav(cfg: Config, prefix: str, active: str = "", anchors: bool = False) -> str:
+    """Menu: con le pagine di sezione porta a quelle, altrimenti alle ancore della prima pagina."""
+    items = [f'<a href="{prefix}index.html"{" class=on" if active == "home" else ""}>Prima pagina</a>']
+    for sec in cfg.sections:
+        href = f'#{sec.id}' if anchors else f'{prefix}sezione/{sec.id}/index.html'
+        on = " class=on" if active == sec.id else ""
+        items.append(f'<a href="{escape(href)}"{on}>{escape(sec.short or sec.title)}</a>')
+    return '<nav class="sections">' + "".join(items) + "</nav>"
+
+
 def render_digest_page(d: dict, cfg: Config, prefix: str = "") -> str:
     ctx = _Ctx(d)
     lay = layout(d)
-    nav = '<nav class="sections">' + "".join(
-        f'<a href="#{escape(sec["id"])}">{escape(sec["title"])}</a>' for sec in d["sections"]) + "</nav>"
+    nav = _nav(cfg, prefix, "home", anchors=not _RUN.get("sections"))
     inst, inst_top = lay["inst"], lay["inst_top"]
     # se tutte le notizie istituzionali stanno nella colonna laterale, la sezione in fondo non serve
     inst_in_side_only = bool(inst) and bool(inst_top) and not dict(
@@ -621,19 +688,43 @@ def _translated_link_safe(url: str, lang: str, tgt: str) -> str:
     return "" if "news.google.com" in url else translated_link(url, lang, tgt)
 
 
-def render_article_page(st: dict, d: dict, view: dict, cfg: Config) -> str:
-    """Pagina articolo in stile quotidiano: occhiello, titolo, catenaccio, firma, foto, testo.
-    Ogni paragrafo tradotto ha il pulsante "originale" che mostra il testo nella lingua di partenza."""
+EXTRA_ART_CSS = """
+.art .unavail{background:var(--soft);border-left:3px solid var(--red);padding:14px 18px;margin:0 0 26px;
+  font:400 14.5px/1.55 var(--sans);color:var(--ink2)}
+.art .unavail b{color:var(--ink)}
+.art .unavail a{color:var(--ink);text-decoration:underline;text-underline-offset:2px;margin-right:14px}
+.art .also .o{padding:14px 0;border-bottom:1px solid var(--rule)}
+.art .also .o h4{font:500 18px/1.3 var(--serif);margin:4px 0 6px}
+.art .also .o h4 a:hover{text-decoration:underline}
+.art .also .o p{font:400 14.5px/1.5 var(--sans);color:var(--ink2);margin:0}
+.art .also .o .src{font:600 12px/1 var(--sans);text-transform:uppercase;letter-spacing:.05em;color:var(--red)}
+.art .also .o .src span{color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0;margin-left:6px}
+.art .pending{font:400 13px/1.4 var(--sans);color:var(--muted);margin:0 0 18px}
+"""
+
+
+def render_article_page(st: dict, d: dict, view: dict, cfg: Config, pages: dict | None = None) -> str:
+    """Pagina interna di una storia, in stile quotidiano: occhiello, titolo, catenaccio, firma, foto, testo.
+    Con il testo completo: tradotto, con "Mostra originale". Senza: sommario tradotto e il motivo.
+    In fondo, le altre testate con titolo e sommario tradotti (e la loro pagina interna, se esiste)."""
+    from .fulltext import page_id
+    from .pages import reason_text
     from .translate import lang_name
 
     ctx = _Ctx(d)
     prefix = "../"
+    target = cfg.settings.display_language
     lang = st.get("lang") or ""
-    translated = bool(view.get("blocks_tr")) and lang not in ("", cfg.settings.display_language)
+    blocks = view.get("blocks") or []
+    tr_blocks = view.get("blocks_tr") or []
+    foreign = lang not in ("", target)
+    translated = foreign and any(tr_blocks)
     when = ctx.time(st["last_published"])
-    tr_link = st.get("link_tr") or (_translated_link_safe(st["link"], lang, cfg.settings.display_language)
-                                    if translated else "")
+    tr_link = st.get("link_tr") or (_translated_link_safe(st["link"], lang, target) if foreign else "")
+
     byline = [f'<span><b>{escape(st["outlet"])}</b></span>', f'<span>{escape(when)}</span>']
+    if st.get("n_outlets", 1) > 1:
+        byline.append(f'<span>{st["n_outlets"]} testate</span>')
     if translated:
         byline.append(f'<span>Tradotto automaticamente {escape(from_lang(lang))}</span>')
     byline.append(_link(st["link"], f'Originale ({escape(lang_name(lang))}) ↗' if lang else "Originale ↗"))
@@ -645,96 +736,241 @@ def render_article_page(st: dict, d: dict, view: dict, cfg: Config) -> str:
            f'onerror="this.parentNode.remove()"></div><p class="caption">Foto: {escape(st["outlet"])}</p>'
            if image and cfg.settings.show_images else "")
 
-    body = []
-    tr_blocks = view.get("blocks_tr") or []
-    for i, (kind, text) in enumerate(view["blocks"]):
-        shown = tr_blocks[i] if translated and i < len(tr_blocks) and tr_blocks[i] else text
-        if kind == "h":
-            body.append(f"<h2>{escape(shown)}</h2>")
-        elif translated and shown != text:
-            body.append(f'<div class="para"><button class="ot" type="button" title="Mostra l’originale di questo '
-                        f'paragrafo" aria-label="Originale">↔</button><p>{escape(shown)}</p>'
-                        f'<p class="orig" lang="{escape(lang)}" hidden>{escape(text)}</p></div>')
-        else:
-            body.append(f'<div class="para"><p>{escape(shown)}</p></div>')
+    body, switch = [], ""
+    if blocks:
+        if foreign and not translated:
+            body.append('<p class="pending">Traduzione del testo in arrivo al prossimo aggiornamento: '
+                        'per ora il testo è in lingua originale.</p>')
+        for i, (kind, text) in enumerate(blocks):
+            shown = tr_blocks[i] if translated and i < len(tr_blocks) and tr_blocks[i] else text
+            if kind == "h":
+                body.append(f"<h2>{escape(shown)}</h2>")
+            elif translated and shown != text:
+                body.append(f'<div class="para"><button class="ot" type="button" title="Mostra l’originale di questo '
+                            f'paragrafo" aria-label="Originale">↔</button><p>{escape(shown)}</p>'
+                            f'<p class="orig" lang="{escape(lang)}" hidden>{escape(text)}</p></div>')
+            else:
+                body.append(f'<div class="para"><p>{escape(shown)}</p></div>')
+        if translated:
+            switch = (f'<div class="switch"><button id="allorig" type="button" aria-pressed="false">Mostra originale'
+                      f'</button><span>Testo {escape(lang_name(lang))} sotto ogni paragrafo</span></div>')
+    else:
+        why = reason_text(view.get("reason") or "queued")
+        links = _link(st["link"], f"Leggi su {escape(st['outlet'])} ↗")
+        if tr_link:
+            links += _link(tr_link, "Apri tradotto con Google ↗")
+        body.append(f'<div class="unavail"><p><b>Testo completo non disponibile nel sito</b>: {escape(why)}.</p>'
+                    f'<p>{links}</p></div>')
 
-    switch = (f'<div class="switch"><button id="allorig" type="button" aria-pressed="false">Mostra originale</button>'
-              f'<span>Testo {escape(lang_name(lang))} sotto ogni paragrafo</span></div>' if translated else "")
     others = [a for a in st["articles"] if a["link"] != st["link"]]
     also = ""
     if others:
-        lis = "".join(f'<li><b>{escape(a["outlet"])}</b>{" €" if a.get("paywall") else ""} — '
-                      f'{_link(a.get("link_tr") or a["link"], escape(a["title"]))}</li>' for a in others[:12])
+        items = []
+        for a in others[:20]:
+            pid = page_id(a["link"])
+            href = f"{pid}.html" if pages and pid in pages else (a.get("link_tr") or a["link"])
+            tgt = "" if pages and pid in pages else ' target="_blank" rel="noopener"'
+            lg = f'<span>{escape(a.get("lang_name", ""))}</span>' if a.get("lang") not in ("", target, None) else ""
+            pw = " · €" if a.get("paywall") else ""
+            items.append(f'<div class="o"><span class="src">{escape(a["outlet"])}{pw}{lg}</span>'
+                         f'<h4><a href="{escape(href)}"{tgt}>{escape(a["title"])}</a></h4>'
+                         + (f'<p>{escape(a["summary"])}</p>' if a.get("summary") else "") + '</div>')
         n = len(others)
         also = (f'<div class="also"><h3>La stessa storia su {"un’altra fonte" if n == 1 else f"altre {n} fonti"}'
-                f'</h3><ul>{lis}</ul></div>')
+                f'</h3>{"".join(items)}</div>')
 
     note = (f'<div class="note">Fonte: <b>{escape(st["outlet"])}</b>'
             f'{", in " + escape(lang_name(lang)) if lang else ""} — {_link(st["link"], "articolo originale")}. '
-            + ("Testo estratto dalla pagina originale e tradotto automaticamente: può contenere errori; per i passaggi "
-               "importanti usa “Mostra originale” (o ↔ accanto al paragrafo, da computer). " if translated else
-               "Testo estratto dalla pagina originale. ")
+            + ("Testo " + ("dal feed della testata" if view.get("source") == "feed" else "estratto dalla pagina originale")
+               + (" e tradotto automaticamente: può contenere errori; per i passaggi importanti usa “Mostra originale”. "
+                  if translated else ". ") if blocks else "")
             + "Copia privata per uso personale.</div>")
 
-    head_nav = ('<nav class="sections"><a href="../index.html">← Oggi</a>'
-                f'<a href="../index.html#{escape(st.get("_sid", ""))}">{escape(st.get("_section", ""))}</a></nav>')
+    sid = st.get("_sid", "")
+    head_nav = _nav(cfg, prefix, sid)
     main = (f'<article class="art"><span class="kicker">{escape(st.get("_section", ""))}</span>'
             f'<h1>{escape(st["headline"])}</h1>'
             + (f'<p class="catenaccio">{escape(st["summary"])}</p>' if st.get("summary") else "")
-            + f'<div class="byline">{"".join(byline)}</div>{fig}{switch}<div class="body">{"".join(body)}</div>{note}{also}'
-            + '</article>')
+            + f'<div class="byline">{"".join(byline)}</div>{fig}{switch}<div class="body">{"".join(body)}</div>'
+            + f'{note}{also}</article>')
     html_ = _page(f'{st["headline"]} — {cfg.settings.site_title}',
-                  _masthead(cfg, None, prefix, head_nav) + f'<main class="wrap">{main}</main>' + TOGGLE_JS,
+                  _masthead(cfg, None, prefix, head_nav) + f'<main class="wrap">{main}</main>' + TOGGLE_JS + REFRESH_JS,
                   f"{prefix}feed.xml", prefix)
-    return html_.replace("</style>", ART_CSS + "</style>", 1)
+    return html_.replace("</style>", ART_CSS + EXTRA_ART_CSS + "</style>", 1)
+
+
+# --- pagine di sezione ---------------------------------------------------------------------
+def render_section_page(sec, stories: list[dict], page_no: int, n_pages: int, cfg: Config, top: list[dict]) -> str:
+    """Pagina di sezione in stile quotidiano: elenco cronologico (dal più recente), righe con occhiello, titolo,
+    catenaccio, firma e foto a destra; a lato le storie più riprese del periodo; paginazione."""
+    prefix = "../../"
+    tz = cfg.settings.timezone
+    rows, last_day = [], None
+    for st in stories:
+        if st.get("day") != last_day:
+            last_day = st.get("day")
+            rows.append(f'<h3 class="sp-day">{escape(italian_date(date.fromisoformat(last_day)).capitalize())}</h3>')
+        by = [f'di <b>{escape(st["outlet"])}</b>', short_date(st["last_published"], tz)]
+        if st.get("n_outlets", 1) > 1:
+            by.append(f'{st["n_outlets"]} testate')
+        if st.get("lang") not in ("", cfg.settings.display_language, None):
+            by.append(f'tradotto {escape(from_lang(st["lang"]))}')
+        if not st.get("readable", True):
+            by.append("€ solo titolo e sommario")
+        fig = _fig(st) if st.get("image") else ""
+        cls = "" if fig else ' class="sp-row noimg"'
+        rows.append(f'<article{cls or " class=sp-row"}><div><span class="kicker">{escape(_kicker(st))}</span>'
+                    f'<h2 class="hl">{_hl(st)}</h2>'
+                    + (f'<p class="sp-sum">{escape(st["summary"])}</p>' if st.get("summary") else "")
+                    + f'<p class="sp-by">{"".join(f"<span>{x}</span>" for x in by)}</p></div>{fig}</article>')
+
+    def page_href(n: int) -> str:
+        return "index.html" if n == 1 else f"p{n}.html"
+
+    pager = '<div class="pager">'
+    pager += f'<a href="{page_href(page_no - 1)}">← Più recenti</a>' if page_no > 1 else "<span></span>"
+    pager += f'<span>Pagina {page_no} di {n_pages}</span>'
+    pager += f'<a href="{page_href(page_no + 1)}">Meno recenti →</a>' if page_no < n_pages else "<span></span>"
+    pager += "</div>"
+
+    side = ""
+    if top:
+        lis = "".join(f'<li>{_hl(st)}<small>{escape(st["outlet"])} · {st["n_outlets"]} testate · '
+                      f'{short_date(st["last_published"], tz)}</small></li>' for st in top)
+        side += f'<h4>Le più riprese</h4><ol>{lis}</ol>'
+    side += '<h4>Altre sezioni</h4><div class="others">' + "".join(
+        f'<a href="../{escape(s.id)}/index.html">{escape(s.title)}</a>' for s in cfg.sections if s.id != sec.id) + "</div>"
+
+    days = cfg.settings.retention_days
+    total = _RUN.get("section_counts", {}).get(sec.id, len(stories))
+    main = (f'<h1 class="sp-title">{escape(sec.title)}</h1>'
+            f'<p class="sp-intro">{total} storie degli ultimi {days} giorni, dalla più recente · '
+            f'ogni storia raccoglie gli articoli di tutte le testate che l’hanno riportata</p>'
+            f'<div class="sp-grid"><div class="sp-list">{"".join(rows)}{pager}</div>'
+            f'<aside class="sp-side">{side}</aside></div>')
+    body = _masthead(cfg, None, prefix, _nav(cfg, prefix, sec.id)) + f'<main class="wrap">{main}</main>' \
+        + _footer(cfg, None, prefix) + REFRESH_JS
+    return _page(f"{sec.title} — {cfg.settings.site_title}", body, f"{prefix}feed.xml", prefix)
+
+
+REFRESH_JS = """<script>(function(){
+var b=document.getElementById('refresh');if(!b)return;var R=JSON.parse(b.getAttribute('data-cfg'));
+var wf='https://github.com/'+R.repo+'/actions/workflows/daily-brief.yml';
+var api='https://api.github.com/repos/'+R.repo+'/actions';
+var H={'Authorization':'Bearer '+R.token,'Accept':'application/vnd.github+json'};
+b.addEventListener('click',async function(){
+  if(!R.token){window.open(wf,'_blank');return;}
+  b.disabled=true;b.textContent='Avvio…';var t0=Date.now();
+  try{
+    var r=await fetch(api+'/workflows/daily-brief.yml/dispatches',{method:'POST',headers:H,body:JSON.stringify({ref:'main'})});
+    if(r.status!==204)throw new Error('HTTP '+r.status);
+    b.textContent='In aggiornamento…';
+    var poll=async function(){
+      try{
+        var q=await fetch(api+'/runs?event=workflow_dispatch&per_page=1',{headers:H});var j=await q.json();
+        var run=j.workflow_runs&&j.workflow_runs[0];
+        if(run&&Date.parse(run.created_at)>t0-120000){
+          if(run.status==='completed'){
+            if(run.conclusion==='success'){b.textContent='Pronto: ricarico tra un minuto…';
+              setTimeout(function(){location.href=location.pathname+'?t='+Date.now();},70000);}
+            else{b.textContent='Aggiornamento non riuscito';b.disabled=false;}
+            return;}
+          b.textContent='In aggiornamento… '+Math.max(1,Math.round((Date.now()-t0)/60000))+' min';}
+      }catch(e){}
+      setTimeout(poll,30000);};
+    setTimeout(poll,20000);
+  }catch(e){b.disabled=false;b.textContent='Apri GitHub per aggiornare';window.open(wf,'_blank');}
+});})();</script>"""
+
+
+def _annotate_list(stories: list[dict], pages: dict, prefix: str) -> None:
+    """Collega le storie che hanno una pagina interna."""
+    from .fulltext import page_id
+
+    for st in stories:
+        st.pop("_page", None)
+        for a in st["articles"]:
+            a.pop("_page", None)
+        if page_id(st["link"]) in pages:
+            st["_page"] = f'{prefix}a/{page_id(st["link"])}.html'
+            for a in st["articles"]:
+                if a["link"] == st["link"]:
+                    a["_page"] = st["_page"]
 
 
 def _annotate(d: dict, pages: dict, prefix: str) -> None:
-    """Collega le storie che hanno una pagina articolo interna (solo storie leggibili con testo estratto)."""
-    from .fulltext import page_id
-
-    for sec in d["sections"]:
-        for st in sec["stories"]:
-            st.pop("_page", None)
-            for a in st["articles"]:
-                a.pop("_page", None)
-            if st.get("readable", True) and page_id(st["link"]) in pages:
-                st["_page"] = f'{prefix}a/{page_id(st["link"])}.html'
-                for a in st["articles"]:
-                    if a["link"] == st["link"]:
-                        a["_page"] = st["_page"]
+    _annotate_list([st for sec in d["sections"] for st in sec["stories"]], pages, prefix)
 
 
-def render_site(digests: list[dict], cfg: Config, pages: dict | None = None, locker=None) -> Path:
-    """pages: {id: {"blocks": [...], "blocks_tr": [...], "image": ...}}.
-    Le pagine articolo (testo completo) si generano SOLO se il sito è protetto da password (locker)."""
+def render_site(digests: list[dict], cfg: Config, pages: dict | None = None, locker=None,
+                library: dict | None = None, refresh: dict | None = None) -> Path:
+    """pages: {id: vista} — pagine interne, generate SOLO se il sito è protetto da password (locker).
+    library: {sezione: [storie]} — pagine di sezione degli ultimi giorni (se presente)."""
     from .fulltext import page_id
 
     pages = (pages or {}) if locker is not None else {}
     lock = locker.lock if locker is not None else (lambda h: h)
+    _RUN.clear()
+    if digests:
+        _RUN.update(generated_at=digests[0]["generated_at"], timezone=digests[0]["timezone"])
+    if refresh and refresh.get("repo"):
+        _RUN.update(repo=refresh["repo"], token=refresh.get("token", "") if locker is not None else "",
+                    hours=refresh.get("hours", 8))
+    _RUN["sections"] = bool(library)
+    if library:
+        _RUN["section_counts"] = {sid: len(v) for sid, v in library.items()}
+
     out = cfg.site_dir
     if out.exists():
         shutil.rmtree(out)
     (out / "archive").mkdir(parents=True, exist_ok=True)
     shutil.copytree(STATIC / "fonts", out / "fonts", dirs_exist_ok=True)
+
+    def write(path: Path, html_: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # lo script di aggiornamento va in tutte le pagine (lo inseriamo prima di </body>)
+        if "</body>" in html_ and REFRESH_JS not in html_:
+            html_ = html_.replace("</body>", REFRESH_JS + "</body>", 1)
+        path.write_text(lock(html_), encoding="utf-8")
+
+    by_pid: dict[str, tuple[dict, dict]] = {}  # pagina interna → (storia, contesto)
     if digests:
+        _RUN["prefix"] = ""
         _annotate(digests[0], pages, "")
-        (out / "index.html").write_text(lock(render_digest_page(digests[0], cfg)), encoding="utf-8")
-    written: set[str] = set()
+        write(out / "index.html", render_digest_page(digests[0], cfg))
+    _RUN["prefix"] = "../"
     for d in digests:
         _annotate(d, pages, "../")
-        (out / "archive" / f"{d['date']}.html").write_text(lock(render_digest_page(d, cfg, prefix="../")),
-                                                           encoding="utf-8")
+        write(out / "archive" / f"{d['date']}.html", render_digest_page(d, cfg, prefix="../"))
         layout(d)  # assegna _section/_sid usati dalla pagina articolo
         for sec in d["sections"]:
             for st in sec["stories"]:
-                pid = page_id(st["link"])
-                if st.get("_page") and pid not in written:
-                    (out / "a").mkdir(exist_ok=True)
-                    (out / "a" / f"{pid}.html").write_text(lock(render_article_page(st, d, pages[pid], cfg)),
-                                                           encoding="utf-8")
-                    written.add(pid)
-    (out / "archive" / "index.html").write_text(lock(render_archive_index(digests, cfg)), encoding="utf-8")
+                if st.get("_page"):
+                    by_pid.setdefault(page_id(st["link"]), (st, d))
+    write(out / "archive" / "index.html", render_archive_index(digests, cfg))
+
+    if library:
+        ctx_d = digests[0] if digests else {"timezone": cfg.settings.timezone, "date": date.today().isoformat()}
+        size = cfg.settings.section_page_size
+        for sec in cfg.sections:
+            stories = library.get(sec.id, [])
+            for st in stories:
+                st["_section"], st["_sid"] = sec.title, sec.id
+            _annotate_list(stories, pages, "../../")
+            top = sorted([s for s in stories if s.get("n_outlets", 1) > 1],
+                         key=lambda s: (s["n_outlets"], s["last_published"]), reverse=True)[:6]
+            n_pages = max(1, -(-len(stories) // size))
+            for n in range(1, n_pages + 1):
+                chunk = stories[(n - 1) * size: n * size]
+                name = "index.html" if n == 1 else f"p{n}.html"
+                write(out / "sezione" / sec.id / name, render_section_page(sec, chunk, n, n_pages, cfg, top))
+            for st in stories:
+                if st.get("_page"):
+                    by_pid.setdefault(page_id(st["link"]), (st, ctx_d))
+
+    for pid, (st, d) in by_pid.items():
+        write(out / "a" / f"{pid}.html", render_article_page(st, d, pages[pid], cfg, pages))
+
     (out / "feed.xml").write_text(render_atom(digests, cfg), encoding="utf-8")
     if locker is not None:
         (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")

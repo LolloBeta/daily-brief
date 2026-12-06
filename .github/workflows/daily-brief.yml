@@ -2,10 +2,8 @@ name: Daily brief
 
 on:
   schedule:
-    # Orari in UTC: 05:17 UTC = 06:17 in Italia d'inverno (07:17 d'estate).
-    - cron: "17 5 * * *"
-    # Secondo passaggio pomeridiano: raccoglie gli articoli usciti nel frattempo.
-    - cron: "17 16 * * *"
+    # Ogni 8 ore. Orari in UTC: 05:17, 13:17, 21:17 = 06:17, 14:17, 22:17 in Italia d'inverno (+1 h d'estate).
+    - cron: "17 5,13,21 * * *"
   workflow_dispatch: {}   # pulsante "Run workflow" per lanciarlo a mano
 
 permissions:
@@ -20,6 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -41,18 +40,21 @@ jobs:
           key: newsdb-${{ github.run_id }}
           restore-keys: newsdb-
 
-      # Modelli di traduzione (~100 MB per lingua): scaricati al primo giro, poi riusati dalla cache.
+      # Modelli di traduzione (NLLB ~600 MB + Argos di riserva): scaricati al primo giro, poi dalla cache.
       - name: Modelli di traduzione
         uses: actions/cache@v4
         with:
           path: models
-          key: argos-models-v1-${{ hashFiles('sources.yaml') }}
-          restore-keys: argos-models-v1-
+          key: models-v2-${{ hashFiles('sources.yaml', 'config.yaml') }}
+          restore-keys: |
+            models-v2-
+            argos-models-v1-
 
       - name: Scarica feed, traduci e genera il digest
         env:
           DEEPL_API_KEY: ${{ secrets.DEEPL_API_KEY }}   # facoltativo: se manca si usa solo il motore locale
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}   # se c'è: sito protetto e articoli leggibili nel sito
+          DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }} # facoltativo: pulsante "Aggiorna ora" che avvia il giro dal sito
         run: python -m newsfeed run
 
       - name: Salva database

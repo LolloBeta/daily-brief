@@ -191,6 +191,89 @@ class ArgosEngine:
         raise TranslationUnavailable(f"nessun modello {src}→{tgt}")
 
 
+NLLB_REPO = "JustFrederik/nllb-200-distilled-600M-ct2-int8"
+NLLB_FILES = ("config.json", "shared_vocabulary.txt", "sentencepiece.bpe.model", "model.bin")
+NLLB_CODES = {
+    "en": "eng_Latn", "it": "ita_Latn", "de": "deu_Latn", "fr": "fra_Latn", "es": "spa_Latn", "pt": "por_Latn",
+    "ru": "rus_Cyrl", "uk": "ukr_Cyrl", "pl": "pol_Latn", "zh": "zho_Hans", "ja": "jpn_Jpan", "ar": "arb_Arab",
+    "fa": "pes_Arab", "he": "heb_Hebr", "tr": "tur_Latn", "nl": "nld_Latn", "ko": "kor_Hang", "el": "ell_Grek",
+}
+
+
+class NLLBEngine:
+    """NLLB-200 (Meta), versione distillata da 600M parametri, quantizzata int8 per CTranslate2.
+    Traduce direttamente fra 200 lingue (tedesco→italiano senza passare dall'inglese) ed è nettamente migliore
+    dei modelli Argos sulle lingue con alfabeti diversi. ~600 MB, scaricati da Hugging Face al primo uso.
+    Licenza CC-BY-NC 4.0: uso personale, non commerciale."""
+
+    name = "nllb"
+
+    def __init__(self, models_dir: Path, beam_size: int = 2, repo: str = NLLB_REPO, threads: int = 0):
+        self.dir = Path(models_dir) / "nllb-600m"
+        self.repo, self.beam_size, self.threads = repo, beam_size, threads
+        self._model = None
+        self._failed: str | None = None
+
+    def supports(self, src: str, tgt: str) -> bool:
+        return src in NLLB_CODES and tgt in NLLB_CODES
+
+    def _download(self) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        for name in NLLB_FILES:
+            dest = self.dir / name
+            if dest.exists() and dest.stat().st_size > 0:
+                continue
+            url = f"https://huggingface.co/{self.repo}/resolve/main/{name}"
+            log.info("Scarico %s (%s)…", name, url)
+            tmp = dest.with_suffix(dest.suffix + ".part")
+            with requests.get(url, stream=True, timeout=60) as r:
+                r.raise_for_status()
+                with open(tmp, "wb") as fh:
+                    for chunk in r.iter_content(1 << 20):
+                        fh.write(chunk)
+            tmp.rename(dest)
+
+    def _load(self):
+        if self._failed:
+            raise TranslationUnavailable(self._failed)
+        if self._model is None:
+            try:
+                import ctranslate2
+                import sentencepiece as spm
+
+                self._download()
+                translator = ctranslate2.Translator(str(self.dir), device="cpu", compute_type="int8",
+                                                    inter_threads=1, intra_threads=self.threads)
+                sp = spm.SentencePieceProcessor(model_file=str(self.dir / "sentencepiece.bpe.model"))
+                self._model = (translator, sp)
+            except Exception as exc:
+                self._failed = f"NLLB non disponibile: {exc}"
+                raise TranslationUnavailable(self._failed) from exc
+        return self._model
+
+    def translate(self, texts: list[str], src: str, tgt: str) -> list[str]:
+        if src == tgt or not texts:
+            return list(texts)
+        if not self.supports(src, tgt):
+            raise TranslationUnavailable(f"NLLB: lingua non mappata {src}→{tgt}")
+        translator, sp = self._load()
+        s_code, t_code = NLLB_CODES[src], NLLB_CODES[tgt]
+        out: list[str] = []
+        # a blocchi, così una sola frase anomala non blocca tutto e la memoria resta contenuta
+        for i in range(0, len(texts), 64):
+            batch = texts[i:i + 64]
+            sources = [[s_code] + sp.encode(t, out_type=str)[:400] + ["</s>"] for t in batch]
+            results = translator.translate_batch(
+                sources, target_prefix=[[t_code]] * len(sources), beam_size=self.beam_size,
+                max_batch_size=2048, batch_type="tokens", max_decoding_length=300, repetition_penalty=1.05)
+            for res in results:
+                toks = res.hypotheses[0]
+                if toks and toks[0] == t_code:
+                    toks = toks[1:]
+                out.append(html.unescape(sp.decode(toks)).strip())
+        return out
+
+
 def _bpe_codec(model_file: Path, src: str, tgt: str):
     from sacremoses.normalize import MosesPunctNormalizer
     from sacremoses.tokenize import MosesDetokenizer, MosesTokenizer
@@ -249,14 +332,36 @@ class Translator:
     """Facciata con cache su database. Non solleva mai: se un motore non è disponibile, restituisce None."""
 
     def __init__(self, conn, models_dir: Path, beam_size: int = 2, deepl_key: str | None = None,
-                 deepl_budget: int = 450_000, argos: ArgosEngine | None = None, deepl: DeepLEngine | None = None):
+                 deepl_budget: int = 450_000, argos: ArgosEngine | None = None, deepl: DeepLEngine | None = None,
+                 engine: str = "nllb", nllb=None, time_budget: float | None = None):
         self.conn = conn
         self.argos = argos or ArgosEngine(models_dir, beam_size=beam_size)
+        self.nllb = nllb if nllb is not None else (NLLBEngine(models_dir, beam_size=beam_size) if engine == "nllb" else None)
         key = deepl_key if deepl_key is not None else os.environ.get("DEEPL_API_KEY", "")
         self.deepl = deepl or (DeepLEngine(key) if key else None)
         self.deepl_budget = deepl_budget
-        self.stats = {"cached": 0, "argos": 0, "deepl": 0, "failed": 0}
+        self.deadline = time.monotonic() + time_budget if time_budget else None
+        self.stats = {"cached": 0, "nllb": 0, "argos": 0, "deepl": 0, "failed": 0, "skipped_time": 0}
         self.unavailable: dict[str, str] = {}  # "src→tgt" -> motivo
+
+    @property
+    def accepted(self) -> tuple[str, ...]:
+        """Traduzioni in cache fatte con un motore peggiore di quello scelto vengono rifatte, finché quello
+        scelto funziona; se NLLB non è disponibile, vanno bene anche quelle di Argos."""
+        if self.nllb is not None and not getattr(self.nllb, "_failed", None):
+            return ("deepl", "nllb")
+        return ("deepl", "nllb", "argos")
+
+    def out_of_time(self) -> bool:
+        return self.deadline is not None and time.monotonic() > self.deadline
+
+    def cached(self, texts: list[str], src: str, tgt: str) -> list[str | None]:
+        """Solo cache, nessuna traduzione nuova (per i testi a bassa priorità)."""
+        src, tgt = (src or "").lower(), tgt.lower()
+        if not src or src == tgt:
+            return list(texts)
+        done = self._get(src, tgt, list(dict.fromkeys(t for t in texts if t)))
+        return [done.get(t) for t in texts]
 
     # -- cache ------------------------------------------------------------------------------------
     def _get(self, src: str, tgt: str, texts: list[str]) -> dict[str, str]:
@@ -264,8 +369,10 @@ class Translator:
         for i in range(0, len(texts), 500):
             chunk = texts[i:i + 500]
             q = ",".join("?" * len(chunk))
+            eng = ",".join("?" * len(self.accepted))
             for text, result in self.conn.execute(
-                    f"SELECT text, result FROM translations WHERE src=? AND tgt=? AND text IN ({q})", [src, tgt, *chunk]):
+                    f"SELECT text, result FROM translations WHERE src=? AND tgt=? AND engine IN ({eng}) "
+                    f"AND text IN ({q})", [src, tgt, *self.accepted, *chunk]):
                 found[text] = result
         return found
 
@@ -301,6 +408,9 @@ class Translator:
         done = self._get(src, tgt, uniq)
         self.stats["cached"] += len(done)
         todo = [t for t in uniq if t not in done]
+        if todo and self.out_of_time():
+            self.stats["skipped_time"] += len(todo)  # ritenterà al prossimo giro
+            todo = []
         if todo:
             # i sommari vanno spezzati in frasi: i modelli sono addestrati su frasi singole
             pieces = {t: split_sentences(t) for t in todo}
@@ -314,6 +424,21 @@ class Translator:
                     self._count_deepl(chars)
                 except TranslationUnavailable as exc:
                     log.warning("DeepL non disponibile (%s): uso il motore locale", exc)
+            if translated is None and self.nllb is not None and self.nllb.supports(src, tgt):
+                try:
+                    res = self.nllb.translate(flat, src, tgt)
+                    translated, engine = dict(zip(flat, res)), "nllb"
+                except TranslationUnavailable as exc:
+                    self.unavailable.setdefault("nllb", str(exc))
+                    log.warning("%s: uso Argos", exc)
+                    # ora valgono anche le traduzioni Argos già in cache
+                    again = self._get(src, tgt, todo)
+                    done.update(again)
+                    todo = [t for t in todo if t not in again]
+                    pieces = {t: pieces[t] for t in todo}
+                    flat = list(dict.fromkeys(p for ps in pieces.values() for p in ps))
+                    if not todo:
+                        return [done.get(t) if t else t for t in texts]
             if translated is None:
                 try:
                     res = self.argos.translate(flat, src, tgt)

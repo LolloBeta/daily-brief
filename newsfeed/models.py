@@ -39,6 +39,7 @@ class Section:
     window_hours: float | None = None # finestra propria (es. analisi: 72 h); default = settings.window_hours
     max_stories: int | None = None    # default = settings.max_stories_per_section
     max_per_outlet: int | None = None # solo sezioni "recency": max storie della stessa testata (default settings)
+    short: str | None = None          # etichetta breve per il menu (default = title)
 
 
 @dataclass
@@ -49,7 +50,7 @@ class Settings:
     half_life_hours: float = 12
     similarity_threshold: float = 0.30
     cluster_coherence: float = 0.6
-    max_stories_per_section: int = 15
+    max_stories_per_section: int = 25
     max_per_outlet_recency: int = 3   # analisi/istituzioni/dati: evita che una sola fonte (es. NBER) riempia la sezione
     retention_days: int = 10
     feed_entries: int = 14
@@ -73,7 +74,12 @@ class Settings:
     # --- lettura nel sito ---
     site_password_env: str = "SITE_PASSWORD"  # variabile d'ambiente / secret con la password del sito
     full_text: bool = True            # con password: testo completo degli articoli gratuiti dentro il sito
-    full_text_max: int = 80           # articoli scaricati per giro (solo le storie leggibili in pagina)   # nascondi gli articoli a pagamento il cui titolo da solo non dice la notizia
+    full_text_max: int = 250          # pagine di articoli scaricate per giro (le altre al giro dopo)
+    library_per_day: int = 50         # pagine di sezione: max storie per sezione e per giorno (ultimi retention_days)
+    section_page_size: int = 30       # storie per pagina nelle pagine di sezione
+    translation_engine: str = "nllb"  # "nllb" (consigliato) o "argos"
+    translation_time_budget: int = 1800  # secondi massimi di traduzione per giro; il resto al giro dopo
+    github_repo: str = ""             # "utente/repository" per il pulsante "Aggiorna ora" (in Actions è automatico)   # nascondi gli articoli a pagamento il cui titolo da solo non dice la notizia
 
 
 @dataclass
@@ -135,6 +141,7 @@ class Article:
     lang: str = ""
     access: str = "free"
     title_en: str | None = None  # traduzione inglese del titolo, usata solo per il raggruppamento
+    content: str = ""            # testo completo se il feed lo include (paragrafi separati da riga vuota)
 
 
 def load_config(path: str | Path) -> Config:

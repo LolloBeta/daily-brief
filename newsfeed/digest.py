@@ -82,18 +82,20 @@ def _link_tr(a: Article, cfg: Config) -> str | None:
     return translated_link(a.link, a.lang, s.display_language)
 
 
-def _pivot_titles(articles: list[Article], tr: Translator) -> None:
+def _pivot_titles(articles: list[Article], tr: Translator, cached_only: bool = False) -> None:
     by_lang: dict[str, list[Article]] = defaultdict(list)
     for a in articles:
-        if a.lang and a.lang != "en":
+        if a.lang and a.lang != "en" and a.title_en is None:
             by_lang[a.lang].append(a)
     for lang, arts in by_lang.items():
-        res = tr.translate([a.title for a in arts], lang, "en")
+        titles = [a.title for a in arts]
+        res = tr.cached(titles, lang, "en") if cached_only else tr.translate(titles, lang, "en")
         for a, t in zip(arts, res):
             a.title_en = t
 
 
-def _translate_display(stories: list[tuple[Story, Article]], cfg: Config, tr: Translator | None) -> dict:
+def _translate_display(stories: list[tuple[Story, Article]], cfg: Config, tr: Translator | None,
+                       quality: bool = True) -> dict:
     """Ritorna {(lang, testo): traduzione} per titoli e sommari da mostrare."""
     target = cfg.settings.display_language
     want: dict[tuple[str, bool], set[str]] = defaultdict(set)  # (lingua, alta qualità) -> testi
@@ -101,12 +103,14 @@ def _translate_display(stories: list[tuple[Story, Article]], cfg: Config, tr: Tr
     for st, lead in stories:
         for a in st.articles[:40]:
             if a.lang and a.lang != target:
-                want[(a.lang, a is lead)].add(a.title)
+                want[(a.lang, quality and a is lead)].add(a.title)
+                if a is not lead and a.summary:
+                    want[(a.lang, False)].add(a.summary)
                 if a.title_en:
                     pivot[a.title] = a.title_en
         if lead.summary and lead.lang and lead.lang != target:
             # i sommari vanno a DeepL solo se deepl_scope lo prevede (il piano gratuito non basta per tutto)
-            want[(lead.lang, cfg.settings.deepl_scope == "headlines+summaries")].add(lead.summary)
+            want[(lead.lang, quality and cfg.settings.deepl_scope == "headlines+summaries")].add(lead.summary)
     out: dict[tuple[str, str], str] = {}
     if tr is None:
         return out
@@ -114,8 +118,9 @@ def _translate_display(stories: list[tuple[Story, Article]], cfg: Config, tr: Tr
         texts = sorted(texts)
         if quality and tr.deepl:
             res = tr.translate(texts, lang, target, prefer_quality=True)
-        elif lang != "en" and all(t in pivot for t in texts):
-            # riusa la traduzione inglese già fatta per il raggruppamento: un passaggio in meno
+        elif lang != "en" and tr.nllb is None and all(t in pivot for t in texts):
+            # solo con Argos: riusa la traduzione inglese già fatta per il raggruppamento (un passaggio in meno).
+            # NLLB traduce direttamente dalla lingua originale, che è più fedele.
             res = tr.translate([pivot[t] for t in texts], "en", target)
         else:
             res = tr.translate(texts, lang, target)
@@ -154,7 +159,8 @@ def _story_to_dict(st: Story, lead: Article, cfg: Config, tl: dict) -> dict:
         "articles": [
             {"source": a.source, "outlet": a.outlet, "title": show(a, a.title), "title_orig": a.title,
              "lang": a.lang, "lang_name": lang_name(a.lang), "access": a.access, "paywall": a.access != "free",
-             "link": a.link, "link_tr": _link_tr(a, cfg), "published": a.published.isoformat()}
+             "link": a.link, "link_tr": _link_tr(a, cfg), "published": a.published.isoformat(),
+             "summary": (show(a, a.summary) if a.summary else "")[:400]}
             for a in st.articles[:40]
         ],
     }
@@ -218,6 +224,47 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
             for sec in cfg.sections
         ],
     }
+
+
+def build_library(cfg: Config, articles: list[Article], now: datetime, translator: Translator | None = None
+                  ) -> dict[str, list[dict]]:
+    """Tutte le storie degli ultimi `retention_days` giorni, sezione per sezione, giorno per giorno (dal più
+    recente). Ogni giorno è raggruppato a parte; entro il giorno l'ordine è quello della sezione (copertura o
+    orario). Al massimo `library_per_day` storie per sezione e giorno."""
+    s = cfg.settings
+    tz = ZoneInfo(s.timezone)
+    known = set(cfg.section_ids())
+    since = now - timedelta(days=s.retention_days)
+    arts = [a for a in articles if a.section in known and a.published and a.published >= since]
+    arts = _filter(arts, s.exclude_keywords)
+    if translator is not None:
+        _pivot_titles(arts, translator, cached_only=True)  # la finestra recente è già tradotta
+    arts = [a for a in arts if not _is_junk(a)]
+
+    def keep(st: Story) -> bool:
+        return (not s.hide_teaser_titles or _readable(st)
+                or any(is_informative(a.title_en or a.title) for a in st.articles))
+
+    by_day: dict = defaultdict(list)
+    for a in arts:
+        by_day[a.published.astimezone(tz).date()].append(a)
+    lib: dict[str, list[tuple]] = {sid: [] for sid in known}
+    for day in sorted(by_day, reverse=True):
+        day_end = min(now, datetime.combine(day + timedelta(days=1), datetime.min.time(), tz))
+        by_section = build_stories(
+            by_day[day], cfg.sections, day_end,
+            threshold=s.similarity_threshold, half_life_hours=s.half_life_hours,
+            max_per_section={sid: s.library_per_day for sid in known},
+            coherence=s.cluster_coherence, keep=keep,
+            max_per_outlet={sid: cfg.max_per_outlet(sid) for sid in known},
+        )
+        for sid, stories in by_section.items():
+            for st in stories:
+                lib[sid].append((day, st, _lead(st, s.display_language)))
+    pairs = [(st, lead) for items in lib.values() for _, st, lead in items]
+    tl = _translate_display(pairs, cfg, translator, quality=False) if s.translate else {}
+    return {sid: [dict(_story_to_dict(st, lead, cfg, tl), day=day.isoformat()) for day, st, lead in items]
+            for sid, items in lib.items()}
 
 
 def save_digest(digest: dict, archive_dir: Path) -> Path:

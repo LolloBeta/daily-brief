@@ -27,6 +27,7 @@ _TAG = re.compile(r"<[^>]+>")
 _IMG = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.I)
 _IMG_EXT = re.compile(r"\.(jpe?g|png|webp|gif)(\?|$)", re.I)
 _WS = re.compile(r"\s+")
+_SPACE_PUNCT = re.compile(r"\s+([.,;:!?»”)\]])")
 
 
 @dataclass
@@ -55,10 +56,40 @@ def clean_text(raw: str | None, limit: int | None = None) -> str:
     if not raw:
         return ""
     text = _WS.sub(" ", html.unescape(_TAG.sub(" ", raw))).strip()
+    text = _SPACE_PUNCT.sub(r"\1", text)  # "forte ." → "forte."
     if limit and len(text) > limit:
         cut = text[:limit].rsplit(" ", 1)[0]
         text = cut.rstrip(",;:.") + "…"
     return text
+
+
+_BLOCK_BREAK = re.compile(r"(?i)<\s*(?:/p|br\s*/?|/h[1-6]|/li|/blockquote|/div)\s*>")
+_HEAD_OPEN = re.compile(r"(?i)<\s*h[2-4][^>]*>")
+
+
+def html_to_paragraphs(raw: str) -> str:
+    """HTML del feed → testo a paragrafi separati da riga vuota; i sottotitoli <h2-4> diventano "## testo"."""
+    if not raw:
+        return ""
+    text = _HEAD_OPEN.sub("\n\n## ", raw)
+    text = _BLOCK_BREAK.sub("\n\n", text)
+    paras = []
+    for chunk in text.split("\n\n"):
+        t = clean_text(chunk)
+        if t and t != "##":
+            paras.append(t)
+    return "\n\n".join(paras)
+
+
+def entry_content(entry, min_chars: int = 800) -> str:
+    """Testo completo dell'articolo se il feed lo include (molti feed WordPress, Guardian, Le Monde…)."""
+    best = ""
+    for c in entry.get("content") or []:
+        v = c.get("value", "")
+        if len(v) > len(best):
+            best = v
+    text = html_to_paragraphs(best)
+    return text if len(text) >= min_chars else ""
 
 
 def _entry_date(entry) -> datetime | None:
@@ -168,6 +199,7 @@ def parse_feed(content: bytes, source: Source, now: datetime | None = None) -> t
                 weight=source.weight,
                 paywall=source.paywall,
                 image=None if google else entry_image(e),
+                content="" if google else entry_content(e),
                 role=source.role,
                 lang="" if "/" in source.lang else source.lang,  # "de/en": lingua mista, non si traduce
                 access=source.access,

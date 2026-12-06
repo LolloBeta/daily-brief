@@ -1,6 +1,7 @@
 """Test end-to-end su feed sintetici (paesi e istituzioni inventati, nessuna notizia reale)."""
 from __future__ import annotations
 
+import json
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -446,7 +447,7 @@ def test_translated_link():
 def test_translator_cache_and_failure():
     eng = FakeEngine()
     with Store(":memory:") as st:
-        tr = Translator(st.conn, Path("/nonexistent"), argos=eng, deepl_key="")
+        tr = Translator(st.conn, Path("/nonexistent"), argos=eng, deepl_key="", engine="argos")
         a = tr.translate(["Arvenia and Belmora agree to ceasefire talks in Valdora"], "en", "it")
         b = tr.translate(["Arvenia and Belmora agree to ceasefire talks in Valdora"], "en", "it")
         assert a == b and a[0].startswith("Arvenia e Belmora") and eng.calls == 1  # seconda volta dalla cache
@@ -461,7 +462,7 @@ def test_deepl_used_for_display_within_budget():
             self.chars += sum(map(len, texts)); return [f"<deepl> {t}" for t in texts]
     dl = FakeDeepL()
     with Store(":memory:") as st:
-        tr = Translator(st.conn, Path("/x"), argos=FakeEngine(), deepl=dl, deepl_budget=60)
+        tr = Translator(st.conn, Path("/x"), argos=FakeEngine(), deepl=dl, deepl_budget=60, engine="argos")
         assert tr.translate(["A short title"], "en", "it", prefer_quality=True)[0].startswith("<deepl>")
         out = tr.translate(["A much longer title that would exceed the remaining monthly budget"], "en", "it",
                            prefer_quality=True)[0]
@@ -481,7 +482,7 @@ def test_multilingual_clustering_readability_and_links():
                 lang="en", access="paywall"),
     ]
     with Store(":memory:") as st:
-        tr = Translator(st.conn, Path("/x"), argos=FakeEngine(), deepl_key="")
+        tr = Translator(st.conn, Path("/x"), argos=FakeEngine(), deepl_key="", engine="argos")
         d = build_digest(_cfg(), arts, [], NOW, tr)
     geo = {s["id"]: s for s in d["sections"]}["geopolitica"]["stories"]
     eco = {s["id"]: s for s in d["sections"]}["economia"]["stories"]
@@ -704,3 +705,108 @@ def test_clean_blocks_drops_trailing_calls_to_action():
     # un paragrafo vero che cita YouTube ma è lungo resta
     long_p = ("YouTube " + "testo " * 60).strip()
     assert clean_blocks([("p", body), ("p", long_p)], "T")[-1][1] == long_p
+
+
+def test_nllb_preferred_and_argos_cache_reused_when_nllb_fails():
+    class FakeNLLB:
+        name = "nllb"
+        def __init__(self, fail=False): self._failed, self.fail, self.calls = None, fail, 0
+        def supports(self, s, t): return True
+        def translate(self, texts, src, tgt):
+            self.calls += 1
+            if self.fail:
+                self._failed = "giù"; raise TranslationUnavailable("giù")
+            return [f"<nllb> {t}" for t in texts]
+    argos = FakeEngine()
+    with Store(":memory:") as st:
+        # 1) con NLLB funzionante: usa NLLB e ignora le vecchie traduzioni Argos in cache
+        Translator(st.conn, Path("/x"), argos=argos, deepl_key="", engine="argos").translate(["Hello world"], "en", "it")
+        tr = Translator(st.conn, Path("/x"), argos=argos, deepl_key="", nllb=FakeNLLB())
+        assert tr.translate(["Hello world"], "en", "it") == ["<nllb> Hello world"]
+        # 2) NLLB giù: si riusa la cache Argos senza ritradurre
+        calls = argos.calls
+        tr2 = Translator(st.conn, Path("/x"), argos=argos, deepl_key="", nllb=FakeNLLB(fail=True))
+        assert tr2.translate(["Some other text"], "en", "it") == ["[it] Some other text"]
+        assert argos.calls == calls + 1
+    # 3) budget di tempo esaurito: nessuna traduzione nuova
+    with Store(":memory:") as st:
+        tr3 = Translator(st.conn, Path("/x"), argos=FakeEngine(), deepl_key="", engine="argos", time_budget=-1)
+        assert tr3.translate(["Hello"], "en", "it") == [None] and tr3.stats["skipped_time"] == 1
+
+
+# --- archivio di sezione, pagine interne per ogni storia, aggiornamento ----------------------
+
+def _arts_over_days():
+    out = []
+    for day in range(4):
+        t = NOW - timedelta(days=day, hours=1)
+        for k in range(3):
+            out.append(Article(f"S{k}", f"S{k}", "geopolitica", f"Story {day}-{k} about Arvenia talks number {day * 10 + k}",
+                               f"https://x.test/{day}/{k}", "Summary.", t - timedelta(minutes=k), lang="en"))
+    return out
+
+
+def test_build_library_groups_by_day_and_caps():
+    from newsfeed.digest import build_library
+    cfg = Config(settings=Settings(library_per_day=2, retention_days=3, translate=False),
+                 sections=[Section("geopolitica", "G")], sources=[], root=Path("."))
+    lib = build_library(cfg, _arts_over_days(), NOW, None)["geopolitica"]
+    days = [st["day"] for st in lib]
+    assert days == sorted(days, reverse=True)           # dal giorno più recente
+    assert max(days.count(d) for d in set(days)) <= 2    # tetto per giorno
+    assert len(set(days)) >= 3
+
+
+def test_build_pages_prefers_feed_text_and_explains_missing(monkeypatch):
+    from newsfeed.pages import build_pages
+    from newsfeed.fulltext import page_id
+    monkeypatch.setattr(fetch_mod.requests.Session, "get", lambda *a, **k: (_ for _ in ()).throw(AssertionError("rete")))
+    cfg = Config(settings=Settings(full_text_max=0), sections=[Section("geopolitica", "G")], sources=[], root=Path("."))
+    feed_art = Article("A", "A", "geopolitica", "T", "https://a.test/1", "", NOW, lang="en",
+                       content="\n\n".join(["Paragrafo lungo con abbastanza testo per essere un articolo vero. " * 3] * 3))
+    stories = [
+        {"link": "https://a.test/1", "readable": True, "lang": "en", "headline_orig": "T"},          # testo nel feed
+        {"link": "https://b.test/2", "readable": True, "lang": "en", "headline_orig": "T"},          # da scaricare (in coda)
+        {"link": "https://c.test/3", "readable": False, "lang": "en", "headline_orig": "T"},         # a pagamento
+        {"link": "https://news.google.com/rss/articles/x", "readable": True, "lang": "en", "headline_orig": "T"},
+    ]
+    with Store(":memory:") as st:
+        pages = build_pages(cfg, st.conn, None, stories, {"https://a.test/1": feed_art}, NOW)
+    v = {l: pages[page_id(l)] for l in [s["link"] for s in stories]}
+    assert v["https://a.test/1"]["mode"] == "full" and v["https://a.test/1"]["source"] == "feed"
+    assert v["https://b.test/2"]["reason"] == "queued"
+    assert v["https://c.test/3"]["reason"] == "paywall"
+    assert v["https://news.google.com/rss/articles/x"]["reason"] == "gnews"
+
+
+def test_section_pages_and_refresh_button(tmp_path):
+    pytest.importorskip("cryptography")
+    from newsfeed.crypto import PageLocker
+    from newsfeed.fulltext import page_id
+    from newsfeed.render import render_site
+    cfg, d, pages, pid, _, _ = _locked_site(tmp_path)
+    cfg.settings.section_page_size = 2
+    base = d["sections"][0]["stories"][0]
+    lib_stories = []
+    for i in range(5):
+        st = json.loads(json.dumps(base))
+        st.update(link=f"https://t.test/lib{i}", headline=f"Storia {i}", day=(NOW - timedelta(days=i // 2)).date().isoformat())
+        st["articles"][0]["link"] = st["link"]
+        lib_stories.append(st)
+        pages[page_id(st["link"])] = {"mode": "summary", "reason": "robots", "blocks": [], "blocks_tr": None}
+    library = {"geopolitica": lib_stories}
+    refresh = {"repo": "utente/daily-brief", "token": "segreto", "hours": 8}
+    # sito pubblico: pagine di sezione sì, pagine interne e token no
+    out = render_site([json.loads(json.dumps(d))], cfg, pages, None, library=json.loads(json.dumps(library)), refresh=refresh)
+    sec = out / "sezione" / "geopolitica"
+    assert (sec / "index.html").exists() and (sec / "p3.html").exists() and not (out / "a").exists()
+    html = (sec / "index.html").read_text()
+    assert "Storia 0" in html and "Meno recenti" in html and "segreto" not in html and 'id="refresh"' in html
+    assert "sezione/geopolitica/index.html" in (out / "index.html").read_text()
+    # sito protetto: pagine interne per tutte le storie dell'archivio, motivo spiegato
+    out = render_site([d], cfg, pages, PageLocker("pw", b"s" * 16, "Daily Brief"), library=library, refresh=refresh)
+    assert len(list((out / "a").glob("*.html"))) == 6
+    from newsfeed.render import render_article_page
+    lib_stories[0]["_section"] = "G"
+    art = render_article_page(lib_stories[0], d, pages[page_id(lib_stories[0]["link"])], cfg, pages)
+    assert "Testo completo non disponibile" in art and "robots.txt" in art

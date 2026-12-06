@@ -65,6 +65,15 @@ a tua scelta (lunga: è l'unica protezione). Dal giro successivo:
   foto, testo), tradotti in italiano, con "originale" sotto ogni paragrafo per vedere il testo nella lingua di partenza.
 Senza `SITE_PASSWORD` il sito resta pubblico e il testo degli articoli non viene mai scaricato né pubblicato.
 
+**Passo 8 (facoltativo). Pulsante "Aggiorna ora" nel sito**
+Il sito si aggiorna da solo ogni 8 ore (06:17, 14:17, 22:17 in inverno). In alto c'è "Aggiorna ora": senza
+configurazione apre la pagina di GitHub dove premere *Run workflow*. Per avviare l'aggiornamento direttamente dal sito:
+1. <https://github.com/settings/personal-access-tokens/new> → *Fine-grained token*; *Repository access*: **Only select
+   repositories** → `daily-brief`; *Permissions → Repository permissions → Actions*: **Read and write**; scadenza a scelta.
+2. Copia il token e salvalo come secret `DISPATCH_TOKEN` (come al passo 6).
+Il token finisce solo dentro le pagine cifrate (serve la password per leggerlo) e permette soltanto di avviare,
+annullare o rilanciare i workflow di questo repository. Senza `SITE_PASSWORD` non viene mai inserito nel sito.
+
 **Se qualcosa va storto**
 - Giro rosso sul passo *Archivia il digest* → permessi del passo 3.2 non salvati.
 - Giro rosso su *deploy* → Source di Pages non impostata su "GitHub Actions" (passo 3.1).
@@ -185,14 +194,33 @@ completo (anche tradotto) di articoli altrui violerebbe il diritto d'autore dell
 avviene solo quando la apri tu, e il testo resta sul sito della testata.
 Per leggere certe lingue senza traduzione: `keep_original_links_for: ["en"]`.
 
-**Motori.** *Argos* (predefinito): modelli open source eseguiti in locale con CTranslate2, gratis e senza limiti;
-le coppie esistono quasi solo da/verso l'inglese, quindi tedesco→italiano passa per l'inglese. *DeepL* (facoltativo,
+**Motori.** *NLLB-200* (predefinito, `translation_engine: nllb`): modello di Meta, versione distillata da 600M
+parametri, quantizzata int8 per CTranslate2 (~600 MB, da Hugging Face, poi in cache). Traduce **direttamente** fra
+200 lingue (tedesco→italiano senza passare dall'inglese) e nei benchmark pubblicati è vicino a OPUS-MT su EN-FR/ES e
+nettamente meglio dei modelli Argos sulle lingue con alfabeti diversi. Licenza CC-BY-NC 4.0: uso personale, non
+commerciale. Le traduzioni già fatte con Argos vengono rifatte con NLLB. Ogni giro traduce al massimo per
+`translation_time_budget` secondi (30 min), in ordine di priorità: prima pagina, poi sezioni dal giorno più recente, poi
+i testi completi; il resto al giro dopo. *Argos* resta come riserva se NLLB non è disponibile. *DeepL* (facoltativo,
 passo 6 della sezione 1): migliore, usato per i titoli principali (`deepl_scope: headlines`) entro il budget
 mensile. Nel primo giro reale titoli e sommari principali da tradurre erano ~20.000 caratteri per giro: con i sommari
 (`headlines+summaries`) il piano gratuito da 500.000 caratteri/mese non basterebbe. Ogni traduzione è salvata
 nel database: un titolo già visto non viene ritradotto.
 
 ---
+
+## 3quinquies. Pagine di sezione e pagine interne
+
+- **Menu**: Prima pagina, Mondo, Economia, Analisi, Banche centrali, Dati. Ogni sezione ha una pagina in stile
+  quotidiano con **tutte le storie degli ultimi `retention_days` (10) giorni**, dalla più recente, divise per giorno:
+  occhiello, titolo, catenaccio, firma (testata · data · n. testate), foto a destra; a lato "Le più riprese".
+  Al massimo `library_per_day` (50) storie per sezione e per giorno; `section_page_size` (30) per pagina.
+- **Ogni storia ha la sua pagina interna** (con `SITE_PASSWORD`), anche quelle a pagamento o di siti che bloccano
+  la lettura automatica. Il testo completo viene, in ordine: dal feed stesso, se lo include (nessuna richiesta in più);
+  dalla pagina dell'articolo (solo gratuiti, rispettando robots.txt, max `full_text_max` nuove per giro); altrimenti la
+  pagina mostra titolo e sommario tradotti e **dice perché** il testo non c'è (robots.txt, 403, paywall, PDF…).
+  In fondo: le altre testate con titolo e sommario tradotti.
+- Alcune testate (es. France 24, alcuni siti russi) bloccano i programmi automatici o lo chiedono con robots.txt: per
+  quelle il testo completo nel sito non è possibile senza aggirare il blocco, cosa che il programma non fa.
 
 ## 3quater. Lettura nel sito
 
@@ -339,11 +367,12 @@ newsfeed/
   importer.py                foglio Excel → sources.yaml
   translate.py               traduzione (Argos locale, DeepL facoltativo), cache, link Google Traduttore
   fulltext.py                testo completo degli articoli gratuiti (robots.txt, trafilatura, cache)
+  pages.py                   pagine interne: testo dal feed o dalla pagina, oppure sommario con il motivo
   crypto.py                  cifratura delle pagine e pagina di accesso con password
   vendor/apply_bpe.py        tokenizzatore BPE per alcuni modelli Argos (licenza MIT)
   static/fonts/              font incluse e licenze
 .github/workflows/           esecuzione pianificata + GitHub Pages
-tests/test_pipeline.py       32 test (pytest; uno apre il sito cifrato in un browser vero, se c'è playwright)
+tests/test_pipeline.py       38 test (pytest; uno apre il sito cifrato in un browser vero, se c'è playwright)
 ```
 
 Test: `pip install pytest && python -m pytest -q`.

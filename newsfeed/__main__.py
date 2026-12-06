@@ -16,7 +16,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .digest import build_digest, load_digests, save_digest
+from .digest import build_digest, build_library, load_digests, save_digest
+from .pages import build_pages
 from .fetch import fetch_all
 from .models import load_config
 from .render import render_site
@@ -54,84 +55,53 @@ def cmd_build(cfg, failed: list[dict] | None = None) -> Path:
                 if "\t" in line:
                     name, err = line.split("\t", 1)
                     failed.append({"name": name, "error": err})
+    s = cfg.settings
     now = datetime.now(timezone.utc)
     with Store(cfg.db_path) as store:
-        widest = max([cfg.settings.window_hours] + [cfg.window(sid) for sid in cfg.section_ids()])
-        articles = store.window(now - timedelta(hours=widest))
+        articles = store.window(now - timedelta(days=s.retention_days))
         translator = None
-        if cfg.settings.translate:
-            translator = Translator(store.conn, cfg.models_dir, beam_size=cfg.settings.translation_beam_size,
-                                    deepl_budget=cfg.settings.deepl_monthly_budget)
+        if s.translate:
+            translator = Translator(store.conn, cfg.models_dir, beam_size=s.translation_beam_size,
+                                    deepl_budget=s.deepl_monthly_budget, engine=s.translation_engine,
+                                    time_budget=s.translation_time_budget)
         t0 = time.monotonic()
-        digest = build_digest(cfg, articles, failed, now, translator)
-        if translator:
-            log.info("Traduzioni: %s (%.0fs)%s", {k: v for k, v in translator.stats.items() if v},
-                     time.monotonic() - t0,
-                     "" if not translator.unavailable else f" · non disponibili: {translator.unavailable}")
+        digest = build_digest(cfg, articles, failed, now, translator)   # prima pagina: priorità massima
+        t1 = time.monotonic()
+        library = build_library(cfg, articles, now, translator)        # pagine di sezione, ultimi giorni
+        log.info("Prima pagina %.0fs · archivio di sezione %d storie in %.0fs", t1 - t0,
+                 sum(len(v) for v in library.values()), time.monotonic() - t1)
         path = save_digest(digest, cfg.archive_dir)
         digests = load_digests(cfg.archive_dir)
 
-        # Sito protetto da password → si possono leggere gli articoli gratuiti dentro il sito.
-        # Senza password il sito resta pubblico e il testo degli articoli NON viene mai pubblicato.
-        password = os.environ.get(cfg.settings.site_password_env, "")
+        # Sito protetto da password → ogni storia ha la sua pagina interna con il testo (quando disponibile).
+        # Senza password il sito resta pubblico e il testo degli articoli NON viene mai scaricato né pubblicato.
+        password = os.environ.get(s.site_password_env, "")
         locker, pages = None, {}
         if password:
-            locker = PageLocker(password, load_salt(cfg.archive_dir / "salt.txt"), cfg.settings.site_title)
-            if cfg.settings.full_text:
+            locker = PageLocker(password, load_salt(cfg.archive_dir / "salt.txt"), s.site_title)
+            if s.full_text:
                 t0 = time.monotonic()
-                pages = build_pages(cfg, store.conn, translator, digests, now)
-                log.info("Pagine articolo: %d (%.0fs)", len(pages), time.monotonic() - t0)
-        elif cfg.settings.full_text:
+                order = {sid: i for i, sid in enumerate(cfg.section_ids())}
+                front = [st for sec in digest["sections"] for st in sec["stories"]]
+                rest = sorted(((st["day"], -order[sid], -i, st) for sid, items in library.items()
+                               for i, st in enumerate(items)), key=lambda x: x[:3], reverse=True)
+                by_link = {a.link: a for a in articles}
+                pages = build_pages(cfg, store.conn, translator, front + [x[3] for x in rest], by_link, now)
+                log.info("Pagine interne pronte in %.0fs", time.monotonic() - t0)
+        elif s.full_text:
             log.warning("%s non impostata: sito pubblico, gli articoli si aprono sul sito della testata",
-                        cfg.settings.site_password_env)
-    out = render_site(digests, cfg, pages, locker)
+                        s.site_password_env)
+        if translator:
+            log.info("Traduzioni: %s%s", {k: v for k, v in translator.stats.items() if v},
+                     "" if not translator.unavailable else f" · non disponibili: {translator.unavailable}")
+    refresh = {"repo": os.environ.get("GITHUB_REPOSITORY") or s.github_repo,
+               "token": os.environ.get("DISPATCH_TOKEN", "") if locker is not None else "",
+               "hours": 8}
+    out = render_site(digests, cfg, pages, locker, library=library, refresh=refresh)
     log.info("Digest %s: %d storie da %d articoli → %s", digest["date"], digest["stats"]["stories_shown"],
              digest["stats"]["articles"], path.name)
     log.info("Sito: %s", (out / "index.html").resolve())
     return out
-
-
-def build_pages(cfg, conn, translator, digests: list[dict], now) -> dict:
-    """Testo completo (e tradotto) degli articoli gratuiti delle storie in pagina.
-    Digest di oggi: scarica i testi nuovi. Digest precedenti: solo testi già nel database."""
-    from .fulltext import FullTextFetcher, clean_blocks, page_id
-
-    s = cfg.settings
-    target = s.display_language
-    cutoff = (now - timedelta(days=s.retention_days)).isoformat(timespec="seconds")
-    fetcher = FullTextFetcher(conn, timeout=s.timeout_seconds, workers=s.max_workers)
-    conn.execute("DELETE FROM fulltext WHERE fetched < ?", (cutoff,))
-
-    def candidates(d):
-        for sec in d["sections"]:
-            for st in sec["stories"]:
-                if st.get("readable") and "news.google.com" not in st["link"]:
-                    yield st
-
-    today = list(candidates(digests[0]))[: s.full_text_max] if digests else []
-    texts = fetcher.fetch([st["link"] for st in today])
-    for d in digests[1:]:
-        for st in candidates(d):
-            if st["link"] not in texts:
-                cached = fetcher._cached(st["link"])
-                if cached is not None:
-                    texts[st["link"]] = cached
-
-    pages = {}
-    by_story = {st["link"]: st for d in digests for st in candidates(d)}
-    for link, ft in texts.items():
-        if not ft.ok or link not in by_story:
-            continue
-        story = by_story[link]
-        lang = story.get("lang") or ""
-        blocks = clean_blocks(ft.blocks, story.get("headline_orig") or "")
-        if sum(len(t) for _, t in blocks) < 300:
-            continue
-        blocks_tr = None
-        if translator is not None and lang and lang != target:
-            blocks_tr = translator.translate([t for _, t in blocks], lang, target)
-        pages[page_id(link)] = {"blocks": blocks, "blocks_tr": blocks_tr, "image": ft.image}
-    return pages
 
 
 def cmd_check(cfg) -> int:
@@ -176,7 +146,8 @@ def cmd_check_translation(cfg) -> int:
     target = cfg.settings.display_language
     bad = 0
     with Store(cfg.db_path) as store:
-        tr = Translator(store.conn, cfg.models_dir, beam_size=cfg.settings.translation_beam_size)
+        tr = Translator(store.conn, cfg.models_dir, beam_size=cfg.settings.translation_beam_size,
+                        engine=cfg.settings.translation_engine)
         for lang in langs:
             if lang == target:
                 continue
