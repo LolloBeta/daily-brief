@@ -97,3 +97,9 @@ sections:
 # Fonti aggiunte a mano (oltre a quelle di sources.yaml, che viene rigenerato dal foglio Excel):
 sources:
   - {name: "ANSA — Politica", outlet: "ANSA", section: geopolitica, lang: "it", access: free, url: "https://www.ansa.it/sito/notizie/politica/politica_rss.xml"}
+  # politica italiana (sezione Italia): verificato il Foglio; gli altri seguono lo schema dei feed già funzionanti
+  - {name: "Il Foglio — Politica", outlet: "Il Foglio", section: geopolitica, lang: "it", access: partial, url: "https://naxos.ilfoglio.it/api/v5/rss/stories/politica?locale=it"}
+  - {name: "Il Post — Italia", outlet: "Il Post", section: geopolitica, lang: "it", access: free, url: "https://www.ilpost.it/italia/feed/"}
+  - {name: "Il Sole 24 Ore — Italia", outlet: "Il Sole 24 Ore", section: geopolitica, lang: "it", access: partial, url: "https://www.ilsole24ore.com/rss/italia.xml"}
+  - {name: "Corriere della Sera — Politica", outlet: "Corriere della Sera", section: geopolitica, lang: "it", access: partial, url: "https://www.corriere.it/dynamic-feed/rss/section/Politica.xml"}
+  - {name: "la Repubblica — Politica", outlet: "la Repubblica", section: geopolitica, lang: "it", access: partial, url: "https://www.repubblica.it/rss/politica/rss2.0.xml"}
