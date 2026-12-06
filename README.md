@@ -443,3 +443,16 @@ Test: `pip install pytest && python -m pytest -q`.
 - Google News può limitare le richieste dai server di GitHub; in quel caso quei feed compaiono tra le fonti non
   raggiunte.
 - Paywall: FT, Economist, WSJ, Bloomberg danno titolo e sommario; l'articolo richiede l'abbonamento.
+
+## Da fare (proposte)
+
+- **Cernita delle notizie**: un modo per scegliere cosa vedere (segnare storie come lette o non interessanti,
+  temi o testate da mettere in primo piano o nascondere).
+- **Propaganda e fonti dubbie**: etichetta oggettiva per i media controllati da governi ("Media di Stato ·
+  Russia"); un media di Stato non diventa la fonte principale se ce n'è un'altra; avviso quando una storia è
+  riportata solo da media governativi.
+- **Logo e icona**: icona per la scheda del browser e per la schermata Home del telefono, anteprima nei link condivisi.
+- **Siti a pagamento**: solo canali legittimi per uso personale (feed per abbonati, newsletter ricevute via email).
+- **Dominio** (facoltativo, ~10 €/anno) per un indirizzo più semplice.
+- **Traduzione**: valutare un modello più grande (NLLB 1.3B) per cinese, arabo e russo, se i tempi del giro lo permettono.
+

@@ -59,7 +59,7 @@ def test_reports_go_to_data_section_and_routine_is_dropped():
     out = route_institutional(arts, {"istituzioni"}, "dati", ["BIS — Working paper"])
     got = {a.title[:20]: (a.section, a.kind) for a in out}
     assert got["Dire straits: oil sh"] == ("dati", "report")
-    assert got["Philip R. Lane: The n"[:20]] == ("istituzioni", None)
+    assert got["Philip R. Lane: The n"[:20]] == ("dati", "bc")                # discorso: banche centrali, in Dati
     assert got["Some title of resear"] == ("dati", "report")                  # per fonte
     assert got["Euro area unemployme"] == ("dati", "dati")                    # comunicato statistico
     assert got["Health at a Glance: "] == ("dati", "report")
@@ -249,3 +249,27 @@ def test_sport_filter_and_nllb_unknown_tokens():
     assert nllb_normalize("“Jacky’s family”") == "\"Jacky's family\""
     assert clean_unk(f"{UNK} Questo ha devastato la famiglia {UNK} , ha aggiunto {UNK} .") == \
         "Questo ha devastato la famiglia, ha aggiunto."
+
+
+def test_international_stories_are_split_by_region():
+    from newsfeed.digest import build_digest
+    secs = [Section(r, r.title(), region=True) for r in ("italia", "europa", "usa", "russia", "cina",
+                                                         "medio_oriente", "altri")]
+    secs += [Section("geopolitica", "G", priority=1, hidden=True), Section("economia", "E", priority=2)]
+    cfg = Config(settings=Settings(translate=False, regions_from="geopolitica"), sections=secs, sources=[],
+                 root=Path("."))
+    heads = {"medio_oriente": "Israel says it killed Hamas military chief in Gaza strike",
+             "italia": "Meloni meets Trump at the White House on tariffs and Ukraine aid",
+             "russia": "Ukrainian drones hit Russian fuel plant near Moscow overnight",
+             "cina": "Xi Jinping hosts Kim Jong Un in Beijing for summit talks",
+             "altri": "Baloch separatists kill eight hostages at Reko Diq mine site"}
+    arts = []
+    for k, (region, h) in enumerate(heads.items()):
+        for j in range(3):
+            arts.append(_a(f"https://o{j}.test/{k}", h, "geopolitica", source=f"O{j}", outlet=f"O{j}",
+                           published=NOW - timedelta(hours=1 + j)))
+    d = build_digest(cfg, arts, [], NOW, None)
+    got = {sec["id"]: [st["headline"] for st in sec["stories"]] for sec in d["sections"]}
+    assert "geopolitica" not in got                                     # sezione nascosta
+    for region, h in heads.items():
+        assert got[region] == [h], (region, got)

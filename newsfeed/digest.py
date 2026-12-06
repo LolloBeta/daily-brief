@@ -17,7 +17,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .classify import KIND_LABELS, Profile, better_lead, is_off_topic, route_institutional, story_kind
+from .classify import (KIND_LABELS, Profile, better_lead, is_off_topic, pick_region, region_scores,
+                       route_institutional, story_kind)
 from .cluster import Story, build_stories, tokenize
 from .models import Article, Config
 from .translate import Translator, lang_name, translated_link
@@ -209,6 +210,30 @@ def _off_topic(st: Story, lead: Article, tl: dict, topics: list[str]) -> bool:
     return is_off_topic(texts, topics)
 
 
+def _region_of(st: Story, lead: Article, tl: dict, region_ids: set[str]) -> str:
+    """Area geografica della storia (classify.region_scores); "altri" se nessuna area è riconosciuta."""
+    lead_texts = [lead.title, lead.title_en or "", lead.summary, tl.get((lead.lang, lead.title), ""),
+                  tl.get((lead.lang, lead.summary), "")]
+    others = [a.title_en or a.title for a in st.articles[:12] if a is not lead]
+    r = pick_region(region_scores(lead_texts, others))
+    return r if r in region_ids else ("altri" if "altri" in region_ids else next(iter(region_ids)))
+
+
+def _regions(cfg: Config) -> tuple[str, list[str]]:
+    s = cfg.settings
+    regions = [sec.id for sec in cfg.sections if sec.region]
+    return (s.regions_from if regions and s.regions_from in cfg.section_ids() else ""), regions
+
+
+def _caps(cfg: Config, per_region: int | None = None) -> dict[str, int]:
+    """Tetti per sezione; la sezione d'origine delle aree li somma (le storie si dividono dopo)."""
+    src, regions = _regions(cfg)
+    caps = {sid: (per_region or cfg.max_stories(sid)) for sid in cfg.section_ids()}
+    if src:
+        caps[src] = sum(per_region or cfg.max_stories(r) for r in regions)
+    return caps
+
+
 def _route(cfg: Config, articles: list[Article]) -> list[Article]:
     s = cfg.settings
     known = set(cfg.section_ids())
@@ -240,7 +265,7 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
         articles, cfg.sections, now,
         threshold=s.similarity_threshold,
         half_life_hours=s.half_life_hours,
-        max_per_section={sid: cfg.max_stories(sid) for sid in known},
+        max_per_section=_caps(cfg),
         coherence=s.cluster_coherence,
         keep=keep,
         max_per_outlet={sid: cfg.max_per_outlet(sid) for sid in known},
@@ -255,6 +280,14 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
         by_section[sid] = kept
     if dropped:
         log.info("Storie escluse per tema (%s): %d", ", ".join(s.exclude_topics), dropped)
+    src, regions = _regions(cfg)
+    if src:  # politica internazionale → aree geografiche (Italia, Europa, USA…), ognuna col suo tetto
+        for st in by_section.pop(src, []):
+            by_section[_region_of(st, leads[id(st)], tl, set(regions))].append(st)
+        for r in regions:
+            by_section[r] = by_section[r][: cfg.max_stories(r)]
+        by_section[src] = []
+        log.info("Storie per area: %s", {r: len(by_section[r]) for r in regions})
 
     local = now.astimezone(ZoneInfo(s.timezone))
     stats_tr = dict(translator.stats, unavailable=translator.unavailable) if translator else None
@@ -279,7 +312,7 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
         "sections": [
             {"id": sec.id, "title": sec.title, "rank": sec.rank, "window_hours": cfg.window(sec.id),
              "stories": [_story_to_dict(st, leads[id(st)], cfg, tl, profiles) for st in by_section[sec.id]]}
-            for sec in cfg.sections
+            for sec in cfg.sections if not sec.hidden
         ],
     }
 
@@ -312,7 +345,7 @@ def build_library(cfg: Config, articles: list[Article], now: datetime, translato
         by_section = build_stories(
             by_day[day], cfg.sections, day_end,
             threshold=s.similarity_threshold, half_life_hours=s.half_life_hours,
-            max_per_section={sid: s.library_per_day for sid in known},
+            max_per_section=_caps(cfg, s.library_per_day),
             coherence=s.cluster_coherence, keep=keep,
             max_per_outlet={sid: cfg.max_per_outlet(sid) for sid in known},
         )
@@ -322,6 +355,16 @@ def build_library(cfg: Config, articles: list[Article], now: datetime, translato
     pairs = [(st, lead) for items in lib.values() for _, st, lead in items]
     tl = _translate_display(pairs, cfg, translator, quality=False) if s.translate else {}
     lib = {sid: [x for x in items if not _off_topic(x[1], x[2], tl, s.exclude_topics)] for sid, items in lib.items()}
+    src, regions = _regions(cfg)
+    if src:
+        per_day: dict = defaultdict(int)
+        for day, st, lead in lib.pop(src, []):
+            r = _region_of(st, lead, tl, set(regions))
+            if per_day[(r, day)] < s.library_per_day:
+                lib.setdefault(r, []).append((day, st, lead))
+                per_day[(r, day)] += 1
+        lib[src] = []
+    lib = {sid: items for sid, items in lib.items() if not cfg.section(sid).hidden}
     return {sid: [dict(_story_to_dict(st, lead, cfg, tl, profiles), day=day.isoformat()) for day, st, lead in items]
             for sid, items in lib.items()}
 

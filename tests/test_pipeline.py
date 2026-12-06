@@ -201,7 +201,9 @@ def test_check_reports_broken(project, capsys):
 def test_shipped_config_is_valid():
     cfg = load_config(Path(__file__).parents[1] / "config.yaml")
     assert len(cfg.sources) >= 20
-    assert {s.section for s in cfg.sources} == set(cfg.section_ids())
+    # le fonti puntano alle sezioni d'origine; le aree geografiche ricevono le storie dal classificatore
+    assert {s.section for s in cfg.sources} == {x.id for x in cfg.sections if not x.region}
+    assert {x.id for x in cfg.sections if x.region} >= {"italia", "europa", "usa", "russia", "cina", "medio_oriente"}
 
 
 # --- qualità del clustering ----------------------------------------------------------------
@@ -311,7 +313,9 @@ def test_import_sources_from_spreadsheet(tmp_path):
     assert by["Kommersant (Коммерсантъ) — Notizie"]["role"] == "support"
     # il file generato è caricabile dalla configurazione
     (tmp_path / "config.yaml").write_text((ROOT / "config.yaml").read_text().replace("sources.yaml", "s.yaml"))
-    assert len(load_config(tmp_path / "config.yaml").sources) == 212
+    import yaml
+    extra = len(yaml.safe_load((ROOT / "config.yaml").read_text()).get("sources") or [])  # fonti aggiunte a mano
+    assert len(load_config(tmp_path / "config.yaml").sources) == 212 + extra
 
 
 def test_google_news_title_suffix_and_aggregator_outlet():
@@ -794,15 +798,16 @@ def test_section_pages_and_refresh_button(tmp_path):
         st["articles"][0]["link"] = st["link"]
         lib_stories.append(st)
         pages[page_id(st["link"])] = {"mode": "summary", "reason": "robots", "blocks": [], "blocks_tr": None}
-    library = {"geopolitica": lib_stories}
+    sid = next(x.id for x in cfg.sections if not x.hidden)
+    library = {sid: lib_stories}
     refresh = {"repo": "utente/daily-brief", "token": "segreto", "hours": 8}
     # sito pubblico: pagine di sezione sì, pagine interne e token no
     out = render_site([json.loads(json.dumps(d))], cfg, pages, None, library=json.loads(json.dumps(library)), refresh=refresh)
-    sec = out / "sezione" / "geopolitica"
+    sec = out / "sezione" / sid
     assert (sec / "index.html").exists() and (sec / "p3.html").exists() and not (out / "a").exists()
     html = (sec / "index.html").read_text()
     assert "Storia 0" in html and "Meno recenti" in html and "segreto" not in html and 'id="refresh"' in html
-    assert "sezione/geopolitica/index.html" in (out / "index.html").read_text()
+    assert f"sezione/{sid}/index.html" in (out / "index.html").read_text()
     # sito protetto: pagine interne per tutte le storie dell'archivio, motivo spiegato
     out = render_site([d], cfg, pages, PageLocker("pw", b"s" * 16, "Daily Brief"), library=library, refresh=refresh)
     assert len(list((out / "a").glob("*.html"))) == 6

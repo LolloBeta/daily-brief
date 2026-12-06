@@ -69,16 +69,18 @@ def is_routine(a: Article) -> bool:
 
 def route_institutional(articles: list[Article], from_sections: set[str], reports_section: str,
                         report_sources: list[str]) -> list[Article]:
-    """Sposta paper e report istituzionali nella sezione dei dati, marca il tipo e scarta gli avvisi di routine.
+    """Porta le fonti istituzionali (banche centrali, FMI…) nella sezione dei dati, marca il tipo (report,
+    comunicato di banca centrale, dato statistico) e scarta gli avvisi di routine.
     Idempotente: si può applicare più volte agli stessi articoli."""
     out = []
     for a in articles:
         if a.section in from_sections | {reports_section}:
             if is_routine(a):
                 continue
-            if a.section != reports_section and is_report(a, report_sources):
+            if a.section in from_sections:
+                a.kind = "report" if is_report(a, report_sources) else "bc"
                 a.section = reports_section
-            if a.section == reports_section:
+            elif a.kind not in ("report", "bc"):
                 a.kind = "report" if is_report(a, report_sources) else "dati"
         out.append(a)
     return out
@@ -269,7 +271,7 @@ def better_lead(default: Article, pool: list[Article], profiles: dict[str, Profi
     return default
 
 
-KIND_LABELS = {"analisi": "Analisi", "dati": "Dati", "commento": "Commento", "breve": "Breve",
+KIND_LABELS = {"analisi": "Analisi", "dati": "Dati", "banca_centrale": "Banca centrale", "commento": "Commento", "breve": "Breve",
                "approfondimento": "Approfondimento"}
 
 
@@ -280,6 +282,8 @@ def story_kind(articles: list[Article], lead: Article, profiles: dict[str, Profi
         kind = "analisi"
     elif lead.kind == "dati":
         kind = "dati"
+    elif lead.kind == "bc":
+        kind = "banca_centrale"
     else:
         kind = None
     p = profiles.get(lead.link)
@@ -297,3 +301,64 @@ def story_kind(articles: list[Article], lead: Article, profiles: dict[str, Profi
 def reading_minutes(chars: int | None) -> int | None:
     """~200 parole al minuto, ~5,5 caratteri per parola (spazi compresi)."""
     return max(1, round(chars / 1100)) if chars else None
+
+
+# --- aree geografiche ---------------------------------------------------------------------------
+# Le storie di politica internazionale vengono distribuite per area. Punteggio per area: occorrenze di nomi di
+# paesi, capitali, istituzioni e leader (inglese e italiano) nel titolo e sommario della fonte principale
+# (peso 2) e nei titoli delle altre testate (peso 1). Vince l'area col punteggio più alto; l'Italia vince se
+# arriva almeno a metà del massimo (per un lettore italiano "Meloni incontra Trump" è una notizia italiana).
+# Senza nessun riferimento (o con meno di 2 punti) → "Altri paesi".
+REGION_TERMS = {
+    "italia": r"italy|italian|italia|italiano|italiana|italiani|meloni|mattarella|tajani|salvini|schlein|giorgetti|"
+              r"crosetto|piantedosi|nordio|palazzo chigi|quirinale|montecitorio|lampedusa|sicil\w*|sardegna|sardinia|"
+              r"milan|milano|naples|napoli|turin|torino|venice|venezia|florence|firenze|genoa|genova|bologna",
+    "usa": r"united states|usa|u\.s\.|american|americans|americano|americana|americani|stati uniti|washington|"
+           r"white house|casa bianca|congress|congresso|senate|senato usa|pentagon|pentagono|trump|vance|rubio|"
+           r"hegseth|bessent|democrats|republicans|democratici|repubblicani|gop|fbi|new york|california|texas|"
+           r"florida|chicago|mamdani|supreme court",
+    "russia": r"russia|russian|russo|russa|russi|moscow|mosca|kremlin|cremlino|putin|lavrov|peskov|ukraine|ucraina|"
+              r"ukrainian|ucraino|ucraini|kyiv|kiev|kharkiv|odesa|odessa|donbas|zelensky|zelenskyy|belarus|"
+              r"bielorussia|lukashenko|moldova|tbilisi|armenia|azerbaijan|baltic|baltici|lithuania|lituania|"
+              r"latvia|lettonia|estonia|poland|polonia|polish|hungary|ungheria|orb[aá]n|romania|bulgaria|serbia|"
+              r"kosovo|bosnia|balkans|balcani|slovakia|slovacchia|czech|cechia",
+    "cina": r"china|chinese|cina|cinese|cinesi|beijing|pechino|xi jinping|\bxi\b|taiwan|taipei|hong kong|"
+            r"shanghai|prc|pla",
+    "medio_oriente": r"israel|israeli|israele|israeliano|israeliani|gaza|hamas|hezbollah|lebanon|libano|iran|"
+                     r"iranian|iraniano|tehran|teheran|syria|siria|iraq|baghdad|saudi|arabia saudita|riyadh|"
+                     r"emirates|emirati|uae|qatar|doha|yemen|houthis?|jordan|giordania|egypt|egitto|cairo|"
+                     r"palestin\w*|west bank|cisgiordania|netanyahu|khamenei|idf|kuwait|oman|bahrain|turkey|turchia|"
+                     r"erdo[gğ]an|ankara|istanbul",
+    "europa": r"european union|\beu\b|\bue\b|europe|european|europa|europeo|europea|europei|brussels|bruxelles|"
+              r"von der leyen|antonio costa|kallas|france|french|francia|francese|macron|paris|parigi|germany|german|"
+              r"germania|tedesco|tedesca|berlin|berlino|merz|spain|spanish|spagna|madrid|s[aá]nchez|britain|"
+              r"british|\buk\b|regno unito|britannico|london|londra|starmer|netherlands|olanda|paesi bassi|"
+              r"belgium|belgio|austria|switzerland|svizzera|portugal|portogallo|greece|grecia|ireland|irlanda|"
+              r"sweden|svezia|norway|norvegia|finland|finlandia|denmark|danimarca|greenland|groenlandia|nato",
+}
+_REGION_RE = {r: re.compile(r"(?<![\w-])(" + t + r")(?![\w-])", re.I) for r, t in REGION_TERMS.items()}
+# acronimi maiuscoli, dove il minuscolo sarebbe ambiguo ("us", "uk", "eu")
+_UPPER = {"usa": re.compile(r"\bU\.?S\.?\b"), "europa": re.compile(r"\b(EU|UK)\b")}
+
+
+def region_scores(lead_texts: list[str], other_titles: list[str]) -> dict[str, float]:
+    scores = {r: 0.0 for r in REGION_TERMS}
+    for weight, texts in ((2.0, lead_texts), (1.0, other_titles)):
+        for t in texts:
+            if not t:
+                continue
+            for r, rx in _REGION_RE.items():
+                n = len(rx.findall(t))
+                if r in _UPPER:
+                    n += len(_UPPER[r].findall(t))
+                scores[r] += weight * min(n, 3)  # un nome ripetuto molte volte non domina
+    return scores
+
+
+def pick_region(scores: dict[str, float], fallback: str = "altri") -> str:
+    best = max(scores, key=scores.get)
+    if scores[best] < 2:
+        return fallback
+    if scores.get("italia", 0) >= max(2.0, 0.5 * scores[best]):
+        return "italia"
+    return best

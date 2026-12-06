@@ -172,7 +172,7 @@ def page_titles(cfg, digests: list[dict], library: dict | None, pages: dict) -> 
     from .fulltext import page_id
 
     titles = {"index.html": "Prima pagina", "archive/index.html": "Archivio"}
-    for sec in cfg.sections:
+    for sec in [x for x in cfg.sections if not x.hidden]:
         titles[f"sezione/{sec.id}/index.html"] = f"Sezione {sec.short or sec.title}"
     for d in digests[:1]:
         for sec in d["sections"]:

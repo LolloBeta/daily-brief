@@ -40,7 +40,10 @@ LANG_NAMES = {
     "ru": "russo", "uk": "ucraino", "pl": "polacco", "zh": "cinese", "ja": "giapponese", "ar": "arabo",
     "fa": "persiano", "he": "ebraico", "tr": "turco", "nl": "olandese", "ko": "coreano", "el": "greco",
 }
-_SENT = re.compile(r"(?<=[.!?。！？؟])\s+")
+# Fine frase: punto/esclamativo/interrogativo seguiti da spazio; in cinese e giapponese anche senza spazio.
+_SENT = re.compile(r"(?<=[.!?؟])\s+|(?<=[。！？])\s*")
+_OPEN_Q, _CLOSE_Q = "“«„", "”»"
+MAX_PIECE = 350  # frasi più lunghe si spezzano su ; o , (i modelli rendono male le frasi lunghissime)
 
 
 class TranslationUnavailable(RuntimeError):
@@ -57,9 +60,75 @@ def from_lang(code: str) -> str:
     return f"dall'{name}" if name[:1] in "aeiou" else f"dal {name}"
 
 
+def _inside_quote(prefix: str) -> bool:
+    opened = sum(prefix.count(c) for c in _OPEN_Q) - sum(prefix.count(c) for c in _CLOSE_Q)
+    return opened > 0 or prefix.count('"') % 2 == 1
+
+
 def split_sentences(text: str) -> list[str]:
-    parts = [p.strip() for p in _SENT.split(text or "") if p.strip()]
-    return parts or ([text] if text else [])
+    """Frasi, senza spezzare dentro un virgolettato; le frasi troppo lunghe si dividono su ; o ,."""
+    text = text or ""
+    parts, start = [], 0
+    for m in _SENT.finditer(text):
+        if m.end() == len(text) or _inside_quote(text[start:m.start()]):
+            continue
+        parts.append(text[start:m.start()].strip())
+        start = m.end()
+    parts.append(text[start:].strip())
+    out = []
+    for p in parts:
+        while len(p) > MAX_PIECE:
+            cut = max(p.rfind("; ", 0, MAX_PIECE), p.rfind("；", 0, MAX_PIECE), p.rfind("，", 0, MAX_PIECE),
+                      p.rfind(", ", 0, MAX_PIECE))
+            if cut < MAX_PIECE // 3:
+                break
+            out.append(p[:cut + 1].strip())
+            p = p[cut + 1:].strip()
+        out.append(p)
+    out = [p for p in out if p]
+    return out or ([text] if text else [])
+
+
+# --- virgolettati: tradotti a parte e rimessi tra «» (i modelli tendono a perdere le virgolette) -----
+_QUOTE = re.compile(r'"([^"]{8,600})"|“([^”]{8,600})”|«\s*([^»]{8,600}?)\s*»|„([^“”]{8,600})[“”]')
+
+
+def quote_segments(sentence: str) -> list[tuple[str, str]]:
+    """[("t", testo), ("q", citazione), …]; un solo segmento "t" se non ci sono citazioni di almeno 2 parole."""
+    segs, pos = [], 0
+    for m in _QUOTE.finditer(sentence):
+        inner = next(g for g in m.groups() if g is not None).strip()
+        if len(inner.split()) < 2:
+            continue
+        before = sentence[pos:m.start()].strip()
+        if before:
+            segs.append(("t", before))
+        segs.append(("q", inner))
+        pos = m.end()
+    rest = sentence[pos:].strip()
+    if rest:
+        segs.append(("t", rest))
+    return segs if any(k == "q" for k, _ in segs) else [("t", sentence)]
+
+
+def join_segments(segs: list[tuple[str, str]], tr: dict[str, str]) -> str:
+    out = []
+    for kind, text in segs:
+        t = (tr.get(text) or text).strip()
+        if kind == "q":
+            t = t.strip('"“”«»„ ')
+            tail = ""
+            if t[-1:] in ",;:":  # in italiano la virgola va dopo la chiusura
+                t, tail = t[:-1].rstrip(), t[-1]
+            out.append(f"«{t}»{tail}")
+        else:
+            out.append(t)
+    s = " ".join(out)
+    return re.sub(r"\s+([,.;:!?])", r"\1", s)
+
+
+def has_quotes(text: str) -> bool:
+    return any(len(s) > 1 for s in (quote_segments(p) for p in split_sentences(text)))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -263,9 +332,11 @@ class NLLBEngine:
         for i in range(0, len(texts), 64):
             batch = texts[i:i + 64]
             sources = [[s_code] + sp.encode(nllb_normalize(t), out_type=str)[:400] + ["</s>"] for t in batch]
+            longest = max(len(x) for x in sources)
             results = translator.translate_batch(
                 sources, target_prefix=[[t_code]] * len(sources), beam_size=self.beam_size,
-                max_batch_size=2048, batch_type="tokens", max_decoding_length=300, repetition_penalty=1.05)
+                max_batch_size=2048, batch_type="tokens", repetition_penalty=1.1, no_repeat_ngram_size=4,
+                max_decoding_length=min(400, 3 * longest + 16))
             for res in results:
                 toks = res.hypotheses[0]
                 if toks and toks[0] == t_code:
@@ -277,7 +348,8 @@ class NLLBEngine:
 # Caratteri che il vocabolario di NLLB non conosce: diventerebbero "⁇" (token sconosciuto) nella traduzione.
 _NLLB_MAP = str.maketrans({"“": '"', "”": '"', "„": '"', "‟": '"', "«": '"', "»": '"', "‘": "'", "’": "'",
                            "‚": "'", "‛": "'", "\u00a0": " ", "\u2009": " ", "\u202f": " ", "…": "...", "\u2011": "-"})
-UNK = "\u2047"  # "⁇": così sentencepiece scrive un token sconosciuto
+UNK = "\u2047"
+PIVOT_VIA_EN = {"zh", "ja", "ko"}  # "⁇": così sentencepiece scrive un token sconosciuto
 
 
 def nllb_normalize(text: str) -> str:
@@ -389,8 +461,11 @@ class Translator:
             for text, result in self.conn.execute(
                     f"SELECT text, result FROM translations WHERE src=? AND tgt=? AND engine IN ({eng}) "
                     f"AND text IN ({q})", [src, tgt, *self.accepted, *chunk]):
-                if UNK not in (result or ""):  # traduzioni vecchie con token sconosciuti: si rifanno
-                    found[text] = result
+                if UNK in (result or ""):  # traduzioni vecchie con token sconosciuti: si rifanno
+                    continue
+                if "«" not in (result or "") and has_quotes(text):  # vecchie, con le citazioni perse
+                    continue
+                found[text] = result
         return found
 
     def _put(self, src: str, tgt: str, pairs: list[tuple[str, str]], engine: str) -> None:
@@ -421,6 +496,11 @@ class Translator:
             return []
         if not src or src == tgt:
             return list(texts)
+        if src in PIVOT_VIA_EN and tgt != "en" and src != "en":
+            # cinese, giapponese, coreano: NLLB traduce molto meglio verso l'inglese che verso l'italiano
+            en = self.translate(texts, src, "en", prefer_quality)
+            res = self.translate([e or "" for e in en], "en", tgt, prefer_quality)
+            return [r if e else None for e, r in zip(en, res)]
         uniq = list(dict.fromkeys(t for t in texts if t))
         done = self._get(src, tgt, uniq)
         self.stats["cached"] += len(done)
@@ -429,8 +509,10 @@ class Translator:
             self.stats["skipped_time"] += len(todo)  # ritenterà al prossimo giro
             todo = []
         if todo:
-            # i sommari vanno spezzati in frasi: i modelli sono addestrati su frasi singole
-            pieces = {t: split_sentences(t) for t in todo}
+            # i sommari vanno spezzati in frasi: i modelli sono addestrati su frasi singole; dentro ogni frase i
+            # virgolettati si traducono a parte (si ricompongono tra «»)
+            segs = {t: [quote_segments(p) for p in split_sentences(t)] for t in todo}
+            pieces = {t: [x for sg in sgs for _, x in sg] for t, sgs in segs.items()}
             flat = list(dict.fromkeys(p for ps in pieces.values() for p in ps))
             translated: dict[str, str] | None = None
             chars = sum(len(p) for p in flat)
@@ -465,7 +547,10 @@ class Translator:
                     self.stats["failed"] += len(todo)
                     log.warning("Traduzione %s→%s non disponibile: %s", src, tgt, exc)
             if translated is not None:
-                new = [(t, " ".join(translated[p] for p in pieces[t])) for t in todo]
+                if engine == "deepl":  # DeepL gestisce da sé le citazioni
+                    new = [(t, " ".join(translated[p] for p in pieces[t])) for t in todo]
+                else:
+                    new = [(t, " ".join(join_segments(sg, translated) for sg in segs[t])) for t in todo]
                 self._put(src, tgt, new, engine)
                 done.update(new)
                 self.stats[engine] += len(todo)

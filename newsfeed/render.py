@@ -365,8 +365,21 @@ def _sources(st: dict) -> str:
     return f'<details class="src"><summary>Fonti ({len(items)})</summary><ul>{"".join(items)}</ul></details>'
 
 
+def clip(text: str, limit: int) -> str:
+    """Catenaccio: alcuni feed mettono nel sommario mezzo articolo. Si taglia alla fine di una frase entro il
+    limite (se la prima frase è già più lunga, all'ultima parola intera, con "…")."""
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    cut = max(text.rfind(". ", 0, limit), text.rfind("? ", 0, limit), text.rfind("! ", 0, limit))
+    if cut >= limit * 0.4:
+        return text[:cut + 1]
+    sp = text.rfind(" ", 0, limit - 1)
+    return text[:sp if sp > 0 else limit - 1].rstrip(",;:") + "…"
+
+
 def _standfirst(st: dict) -> str:
-    return f'<p class="standfirst">{escape(st["summary"])}</p>' if st.get("summary") else ""
+    return f'<p class="standfirst">{escape(clip(st["summary"], 240))}</p>' if st.get("summary") else ""
 
 
 def _kicker(st: dict) -> str:
@@ -579,7 +592,7 @@ def _footer(cfg: Config, d: dict | None, prefix: str) -> str:
 def _nav(cfg: Config, prefix: str, active: str = "", anchors: bool = False) -> str:
     """Menu: con le pagine di sezione porta a quelle, altrimenti alle ancore della prima pagina."""
     items = [f'<a href="{prefix}index.html"{" class=on" if active == "home" else ""}>Prima pagina</a>']
-    for sec in cfg.sections:
+    for sec in [x for x in cfg.sections if not x.hidden]:
         href = f'#{sec.id}' if anchors else f'{prefix}sezione/{sec.id}/index.html'
         on = " class=on" if active == sec.id else ""
         items.append(f'<a href="{escape(href)}"{on}>{escape(sec.short or sec.title)}</a>')
@@ -820,7 +833,7 @@ def render_article_page(st: dict, d: dict, view: dict, cfg: Config, pages: dict 
     kick = st.get("_section", "") + (f' · {st["kind_label"]}' if st.get("kind_label") else "")
     main = (f'<article class="art"><span class="kicker">{escape(kick)}</span>'
             f'<h1>{escape(st["headline"])}</h1>'
-            + (f'<p class="catenaccio">{escape(st["summary"])}</p>' if st.get("summary") else "")
+            + (f'<p class="catenaccio">{escape(clip(st["summary"], 320))}</p>' if st.get("summary") else "")
             + f'<div class="byline">{"".join(byline)}</div>{fig}{switch}<div class="body">{"".join(body)}</div>'
             + f'{note}{also}</article>')
     html_ = _page(f'{st["headline"]} — {cfg.settings.site_title}',
@@ -851,7 +864,7 @@ def render_section_page(sec, stories: list[dict], page_no: int, n_pages: int, cf
         cls = "" if fig else ' class="sp-row noimg"'
         rows.append(f'<article{cls or " class=sp-row"}><div><span class="kicker">{escape(_kicker(st))}</span>'
                     f'<h2 class="hl">{_hl(st)}</h2>'
-                    + (f'<p class="sp-sum">{escape(st["summary"])}</p>' if st.get("summary") else "")
+                    + (f'<p class="sp-sum">{escape(clip(st["summary"], 260))}</p>' if st.get("summary") else "")
                     + f'<p class="sp-by">{"".join(f"<span>{x}</span>" for x in by)}</p></div>{fig}</article>')
 
     def page_href(n: int) -> str:
@@ -869,7 +882,7 @@ def render_section_page(sec, stories: list[dict], page_no: int, n_pages: int, cf
                       f'{short_date(st["last_published"], tz)}</small></li>' for st in top)
         side += f'<h4>Le più riprese</h4><ol>{lis}</ol>'
     side += '<h4>Altre sezioni</h4><div class="others">' + "".join(
-        f'<a href="../{escape(s.id)}/index.html">{escape(s.title)}</a>' for s in cfg.sections if s.id != sec.id) + "</div>"
+        f'<a href="../{escape(s.id)}/index.html">{escape(s.title)}</a>' for s in cfg.sections if s.id != sec.id and not s.hidden) + "</div>"
 
     days = cfg.settings.retention_days
     total = _RUN.get("section_counts", {}).get(sec.id, len(stories))
@@ -988,7 +1001,7 @@ def render_site(digests: list[dict], cfg: Config, pages: dict | None = None, loc
     if library:
         ctx_d = digests[0] if digests else {"timezone": cfg.settings.timezone, "date": date.today().isoformat()}
         size = cfg.settings.section_page_size
-        for sec in cfg.sections:
+        for sec in [x for x in cfg.sections if not x.hidden]:
             stories = library.get(sec.id, [])
             for st in stories:
                 st["_section"], st["_sid"] = sec.title, sec.id

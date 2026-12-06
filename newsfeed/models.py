@@ -40,6 +40,8 @@ class Section:
     max_stories: int | None = None    # default = settings.max_stories_per_section
     max_per_outlet: int | None = None # solo sezioni "recency": max storie della stessa testata (default settings)
     short: str | None = None          # etichetta breve per il menu (default = title)
+    region: bool = False              # area geografica: riceve le storie di `regions_from` secondo il luogo
+    hidden: bool = False              # sezione solo di origine (fonti), non mostrata: es. geopolitica
 
 
 @dataclass
@@ -79,6 +81,7 @@ class Settings:
     short_story_chars: int = 2500     # lunghezza media sotto cui una storia è "breve" (lancio d'agenzia, ~400 parole)
     exclude_topics: list[str] = field(default_factory=lambda: ["sport"])  # storie escluse per tema
     reports_section: str = "dati"     # dove vanno paper, report e statistiche di banche centrali e agenzie
+    regions_from: str = "geopolitica" # le sue storie vengono distribuite nelle sezioni geografiche (region: true)
     reports_from: list[str] = field(default_factory=lambda: ["istituzioni"])  # sezioni da cui spostarli
     report_sources: list[str] = field(default_factory=list)  # fonti che pubblicano solo report (nome, anche parziale)
     pdf_max_mb: float = 15            # PDF più grandi non vengono scaricati
