@@ -19,7 +19,7 @@ settings:
   feed_entries: 14            # quanti digest giornalieri includere nel feed Atom
   timeout_seconds: 20
   max_workers: 16             # feed scaricati in parallelo
-  base_url: ""                # es. "https://tuonome.github.io/newsfeed/" (serve per i link assoluti nel feed Atom)
+  base_url: "https://LolloBeta.github.io/daily-brief/"                # es. "https://tuonome.github.io/newsfeed/" (serve per i link assoluti nel feed Atom)
   show_images: true           # mostra le immagini fornite dai feed (false = layout solo testo)
   exclude_keywords: []        # es. ["calcio", "serie a", "royal family"] — confronto case-insensitive sul titolo
 
