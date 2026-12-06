@@ -204,3 +204,30 @@ def test_report_page_follows_pdf_and_switches_to_longer_source(monkeypatch):
     v = pages[page_id(wp.link)]
     assert v["source"] == "pdf" and v["pdf_pages"] == 2 and v["blocks"][0][1].startswith("We study")
     assert report["kind"] == "analisi"
+
+
+def test_access_log_pages_only_with_endpoint_and_password(tmp_path):
+    from newsfeed.access import NOTICE
+    from newsfeed.crypto import PageLocker
+    from newsfeed.render import render_site
+
+    cfg = Config(settings=Settings(base_url="https://x.github.io/daily-brief/"), sections=[Section("geopolitica", "G")],
+                 sources=[], root=tmp_path)
+    digest = {"date": "2026-12-06", "generated_at": NOW.isoformat(), "timezone": "Europe/Rome", "window_hours": 30,
+              "display_language": "it", "sidebar_section": None,
+              "stats": {"articles": 1, "outlets": 1, "languages": [], "sources_ok": 1, "sources_configured": 1,
+                        "stories_shown": 0, "readable": 0, "failed_sources": [], "translation": None},
+              "sections": [{"id": "geopolitica", "title": "G", "rank": "coverage", "window_hours": 30, "stories": []}]}
+    plain = []
+    locker = PageLocker("pw", b"0123456789abcdef", "Daily Brief", notice=NOTICE)
+    locker.lock = lambda h, _orig=locker.lock: (plain.append(h), _orig(h))[1]
+    out = render_site([digest], cfg, {}, locker, access={"endpoint": "https://reg.example.workers.dev"})
+    adm = out / "accessi" / "index.html"
+    assert adm.exists() and NOTICE.split(" (")[0] in adm.read_text()       # avviso nella pagina di accesso
+    front = next(h for h in plain if "<title>Daily Brief" in h or "Prima pagina" in h)
+    assert '"https://reg.example.workers.dev"' in front and "sendBeacon" in front
+    admin_html = next(h for h in plain if "Apri il registro" in h)
+    assert "sendBeacon" not in admin_html                                  # la pagina riservata non si conta
+    # senza password (sito pubblico) niente registro
+    out2 = render_site([digest], cfg, {}, None, access={"endpoint": "https://reg.example.workers.dev"})
+    assert not (out2 / "accessi").exists() and "sendBeacon" not in (out2 / "index.html").read_text()

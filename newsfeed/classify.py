@@ -172,18 +172,26 @@ class Profile:
         return self.chars > 0
 
 
-def profile_from_text(a: Article, text: str, status: str) -> Profile:
+def news_sections(cfg) -> set[str]:
+    """Sezioni di notizie (ordinate per copertura): solo lì "Commento" distingue qualcosa. Nelle sezioni di
+    analisi, istituzioni e dati quasi tutto è analisi o comunicato, e i sondaggi (Pew…) davano falsi positivi."""
+    return {sec.id for sec in cfg.sections if sec.rank == "coverage"}
+
+
+def profile_from_text(a: Article, text: str, status: str, news: set[str] | None = None) -> Profile:
     ed, why = editorial_signals(a.link, a.title, text, a.lang)
+    if news is not None and a.section not in news:
+        ed = False
     return Profile(len(text), status, ed, why)
 
 
-def load_profiles(conn, articles: list[Article]) -> dict[str, Profile]:
+def load_profiles(conn, articles: list[Article], news: set[str] | None = None) -> dict[str, Profile]:
     """Profili dei testi già noti: dal feed (content:encoded) o dalla cache delle pagine scaricate."""
     out: dict[str, Profile] = {}
     by_link = {a.link: a for a in articles}
     for a in articles:
         if a.content:
-            out[a.link] = profile_from_text(a, a.content, "feed")
+            out[a.link] = profile_from_text(a, a.content, "feed", news)
     try:
         rows = conn.execute("SELECT link, status, blocks FROM fulltext").fetchall()
     except Exception:  # tabella non ancora creata
@@ -194,10 +202,9 @@ def load_profiles(conn, articles: list[Article]) -> dict[str, Profile]:
             continue
         if status == "ok":
             text = "\n\n".join(t for _, t in json.loads(blocks))
-            out[link] = profile_from_text(a, text, "ok")
+            out[link] = profile_from_text(a, text, "ok", news)
         else:
-            ed, why = editorial_signals(a.link, a.title, "", a.lang)
-            out[link] = Profile(0, status, ed, why)
+            out[link] = profile_from_text(a, "", status, news)
     return out
 
 

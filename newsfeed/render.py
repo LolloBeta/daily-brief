@@ -933,7 +933,7 @@ def _annotate(d: dict, pages: dict, prefix: str) -> None:
 
 
 def render_site(digests: list[dict], cfg: Config, pages: dict | None = None, locker=None,
-                library: dict | None = None, refresh: dict | None = None) -> Path:
+                library: dict | None = None, refresh: dict | None = None, access: dict | None = None) -> Path:
     """pages: {id: vista} — pagine interne, generate SOLO se il sito è protetto da password (locker).
     library: {sezione: [storie]} — pagine di sezione degli ultimi giorni (se presente)."""
     from .fulltext import page_id
@@ -961,7 +961,13 @@ def render_site(digests: list[dict], cfg: Config, pages: dict | None = None, loc
         # lo script di aggiornamento va in tutte le pagine (lo inseriamo prima di </body>)
         if "</body>" in html_ and REFRESH_JS not in html_:
             html_ = html_.replace("</body>", REFRESH_JS + "</body>", 1)
+        if beacon_js and "</body>" in html_:
+            html_ = html_.replace("</body>", beacon_js + "</body>", 1)  # registro accessi (dopo lo sblocco)
         path.write_text(lock(html_), encoding="utf-8")
+
+    endpoint = (access or {}).get("endpoint") if locker is not None else None
+    from .access import beacon, page_titles, render_access_page
+    beacon_js = beacon(endpoint) if endpoint else ""
 
     by_pid: dict[str, tuple[dict, dict]] = {}  # pagina interna → (storia, contesto)
     if digests:
@@ -1000,6 +1006,12 @@ def render_site(digests: list[dict], cfg: Config, pages: dict | None = None, loc
 
     for pid, (st, d) in by_pid.items():
         write(out / "a" / f"{pid}.html", render_article_page(st, d, pages[pid], cfg, pages))
+
+    if endpoint:  # pagina riservata degli accessi: nessun segnale da lì
+        import sys
+        beacon_js, adm = "", render_access_page(cfg, endpoint, page_titles(cfg, digests, library, pages),
+                                                sys.modules[__name__])
+        write(out / "accessi" / "index.html", adm)
 
     (out / "feed.xml").write_text(render_atom(digests, cfg), encoding="utf-8")
     if locker is not None:

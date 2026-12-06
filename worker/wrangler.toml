@@ -1,0 +1,18 @@
+# Registro degli accessi. Pubblicato dal workflow (scripts/deploy_worker.sh), che crea il database D1 se manca
+# e scrive qui sotto il suo id. Non serve modificarlo a mano.
+name = "daily-brief-accessi"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGIN = "https://lollobeta.github.io"
+RETENTION_DAYS = "90"
+
+[triggers]
+crons = ["23 3 * * *"]   # ogni giorno: cancella gli accessi più vecchi di RETENTION_DAYS
+
+[[d1_databases]]
+binding = "DB"
+database_name = "daily-brief-accessi"
+database_id = "__D1_ID__"

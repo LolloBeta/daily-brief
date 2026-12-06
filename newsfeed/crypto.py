@@ -34,19 +34,21 @@ def derive_key(password: str, salt: bytes) -> bytes:
 
 
 class PageLocker:
-    def __init__(self, password: str, salt: bytes, title: str):
+    def __init__(self, password: str, salt: bytes, title: str, notice: str = ""):
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
         self.salt = salt
         self.aes = AESGCM(derive_key(password, salt))
         self.title = title
+        self.notice = notice
 
     def lock(self, html: str) -> str:
         iv = os.urandom(12)
         data = self.aes.encrypt(iv, gzip.compress(html.encode("utf-8"), mtime=0), None)
         b64 = lambda b: base64.b64encode(b).decode()
         return LOADER.replace("%TITLE%", escape(self.title)).replace("%SALT%", b64(self.salt)) \
-            .replace("%IV%", b64(iv)).replace("%ITER%", str(ITERATIONS)).replace("%DATA%", b64(data))
+            .replace("%IV%", b64(iv)).replace("%ITER%", str(ITERATIONS)).replace("%DATA%", b64(data)) \
+            .replace("%NOTICE%", f'<p class="note">{escape(self.notice)}</p>' if self.notice else "")
 
 
 LOADER = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">
@@ -65,11 +67,12 @@ label{display:block;font:13px Arial,sans-serif;color:var(--muted);margin:12px 0 
 button{width:100%;font:600 14px Arial,sans-serif;letter-spacing:.05em;text-transform:uppercase;padding:12px;border:0;
  background:var(--ink);color:var(--paper);cursor:pointer}
 #err{color:var(--red);font:13px Arial,sans-serif;min-height:18px;margin-top:12px}
+p.note{font-size:12px;margin:18px 0 0}
 </style></head><body>
 <form id="gate"><h1>%TITLE%<span>.</span></h1><p>Sito privato. Inserisci la password.</p>
 <input type="password" id="pw" autocomplete="current-password" placeholder="Password" required autofocus>
 <label><input type="checkbox" id="rem" checked> Ricorda su questo dispositivo</label>
-<button type="submit">Entra</button><div id="err"></div></form>
+<button type="submit">Entra</button><div id="err"></div>%NOTICE%</form>
 <script>
 const P={salt:"%SALT%",iv:"%IV%",iter:%ITER%,data:"%DATA%"};
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));

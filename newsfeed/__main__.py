@@ -17,7 +17,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .digest import build_digest, build_library, load_digests, save_digest
-from .classify import load_profiles
+from .access import NOTICE
+from .classify import load_profiles, news_sections
 from .pages import build_pages
 from .fetch import fetch_all
 from .models import load_config
@@ -66,7 +67,10 @@ def cmd_build(cfg, failed: list[dict] | None = None) -> Path:
                                     deepl_budget=s.deepl_monthly_budget, engine=s.translation_engine,
                                     time_budget=s.translation_time_budget)
         t0 = time.monotonic()
-        profiles = load_profiles(store.conn, articles)  # lunghezza ed editoriali dei testi già scaricati
+        # lunghezza ed editoriali dei testi già scaricati (sezioni assegnate prima: i report vanno in Dati)
+        from .digest import _route
+        _route(cfg, articles)
+        profiles = load_profiles(store.conn, articles, news_sections(cfg))
         digest = build_digest(cfg, articles, failed, now, translator, profiles)   # prima pagina: priorità massima
         t1 = time.monotonic()
         library = build_library(cfg, articles, now, translator, profiles)        # pagine di sezione, ultimi giorni
@@ -78,7 +82,9 @@ def cmd_build(cfg, failed: list[dict] | None = None) -> Path:
         password = os.environ.get(s.site_password_env, "")
         locker, pages = None, {}
         if password:
-            locker = PageLocker(password, load_salt(cfg.archive_dir / "salt.txt"), s.site_title)
+            access_endpoint = os.environ.get("ACCESS_ENDPOINT", "").strip()
+            locker = PageLocker(password, load_salt(cfg.archive_dir / "salt.txt"), s.site_title,
+                                notice=NOTICE if access_endpoint else "")
             if s.full_text:
                 t0 = time.monotonic()
                 order = {sid: i for i, sid in enumerate(cfg.section_ids())}
@@ -101,7 +107,10 @@ def cmd_build(cfg, failed: list[dict] | None = None) -> Path:
     refresh = {"repo": os.environ.get("GITHUB_REPOSITORY") or s.github_repo,
                "token": os.environ.get("DISPATCH_TOKEN", "") if locker is not None else "",
                "hours": 8}
-    out = render_site(digests, cfg, pages, locker, library=library, refresh=refresh)
+    access = {"endpoint": os.environ.get("ACCESS_ENDPOINT", "").strip()} if locker is not None else None
+    if access and access["endpoint"]:
+        log.info("Registro accessi attivo: %s (pagina riservata: accessi/)", access["endpoint"])
+    out = render_site(digests, cfg, pages, locker, library=library, refresh=refresh, access=access)
     log.info("Digest %s: %d storie da %d articoli → %s", digest["date"], digest["stats"]["stories_shown"],
              digest["stats"]["articles"], path.name)
     log.info("Sito: %s", (out / "index.html").resolve())

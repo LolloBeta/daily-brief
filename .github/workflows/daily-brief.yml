@@ -53,8 +53,20 @@ jobs:
             models-v2-
             argos-models-v1-
 
+      # Registro degli accessi su Cloudflare (Workers + D1, piano gratuito). Facoltativo: senza i secret
+      # CLOUDFLARE_* non fa nulla; se Cloudflare non risponde il sito si genera lo stesso, senza registro.
+      - name: Registro accessi (Cloudflare)
+        id: access
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}   # password della pagina "accessi/" (solo tua)
+        run: bash scripts/deploy_worker.sh
+
       - name: Scarica feed, traduci e genera il digest
         env:
+          ACCESS_ENDPOINT: ${{ steps.access.outputs.endpoint }}
           DEEPL_API_KEY: ${{ secrets.DEEPL_API_KEY }}   # facoltativo: se manca si usa solo il motore locale
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}   # se c'è: sito protetto e articoli leggibili nel sito
           DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }} # facoltativo: pulsante "Aggiorna ora" che avvia il giro dal sito

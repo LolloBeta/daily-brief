@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 
-from .classify import EDITORIAL_THRESHOLD, KIND_LABELS, Profile, better_lead, profile_from_text, story_kind
+from .classify import EDITORIAL_THRESHOLD, KIND_LABELS, Profile, news_sections, better_lead, profile_from_text, story_kind
 from .fulltext import FullTextFetcher, clean_blocks, page_id
 from .models import Article
 
@@ -96,6 +96,7 @@ def build_pages(cfg, conn, translator, stories: list[dict], articles_by_link: di
     s = cfg.settings
     target = s.display_language
     profiles = dict(profiles or {})
+    news = news_sections(cfg)
     fetcher = FullTextFetcher(conn, timeout=s.timeout_seconds, workers=s.max_workers,
                               pdf_max_mb=s.pdf_max_mb, pdf_max_pages=s.pdf_max_pages)
     cutoff = (now - timedelta(days=s.retention_days)).isoformat(timespec="seconds")
@@ -103,7 +104,9 @@ def build_pages(cfg, conn, translator, stories: list[dict], articles_by_link: di
 
     # 1) cosa scaricare, in ordine di priorità: la fonte di ogni storia, poi altre testate delle storie con più
     #    fonti (per scegliere la più completa). Paper e report: sintesi dal PDF.
-    leads, extra, pdf_ok = [], [], set()
+    # Ordine: storia per storia (prima pagina, poi archivio dal giorno più recente), la fonte e subito dopo le
+    # sue alternative: così il limite di download per giro va prima alle storie in prima pagina.
+    wanted, pdf_ok = [], set()
     for st in stories:
         if not st.get("readable"):
             continue
@@ -112,13 +115,13 @@ def build_pages(cfg, conn, translator, stories: list[dict], articles_by_link: di
         if st.get("kind") == "analisi" or (lead_art is not None and lead_art.kind == "report"):
             pdf_ok.add(st["link"])
         if _fetchable(by_link.get(st["link"], {"link": st["link"]}), lead_art):
-            leads.append(st["link"])
+            wanted.append(st["link"])
         if st.get("n_outlets", 1) > 1 and s.lead_candidates > 0:
             from .digest import lead_pool
             pool = [a for a in lead_pool(st.get("articles", []), target)
                     if a["link"] != st["link"] and _fetchable(a, articles_by_link.get(a["link"]))]
-            extra.extend(a["link"] for a in pool[: s.lead_candidates])
-    wanted = list(dict.fromkeys(leads + extra))
+            wanted.extend(a["link"] for a in pool[: s.lead_candidates])
+    wanted = list(dict.fromkeys(wanted))
     cached = {}
     for l in wanted:
         ft = fetcher._cached(l)
@@ -135,9 +138,9 @@ def build_pages(cfg, conn, translator, stories: list[dict], articles_by_link: di
             continue
         if ft.ok:
             profiles[l] = profile_from_text(art, "\n\n".join(t for _, t in ft.blocks), "pdf" if ft.fmt == "pdf"
-                                            else "ok")
+                                            else "ok", news)
         elif l not in profiles:
-            profiles[l] = profile_from_text(art, "", ft.status)
+            profiles[l] = profile_from_text(art, "", ft.status, news)
 
     # 2) fonte più completa e tipo di storia (breve, approfondimento, commento, analisi)
     switched = 0

@@ -74,6 +74,20 @@ configurazione apre la pagina di GitHub dove premere *Run workflow*. Per avviare
 Il token finisce solo dentro le pagine cifrate (serve la password per leggerlo) e permette soltanto di avviare,
 annullare o rilanciare i workflow di questo repository. Senza `SITE_PASSWORD` non viene mai inserito nel sito.
 
+**Passo 9 (facoltativo). Registro degli accessi**
+Registra chi apre il sito: data e ora, pagine lette, dispositivo (codice casuale salvato nel browser, nessun
+cookie), browser, indirizzo IP e città approssimativa. Gira su Cloudflare (Workers + database D1, piano gratuito,
+nessun dominio). I dati si cancellano da soli dopo 90 giorni. Nella pagina di accesso compare un avviso per i visitatori.
+1. Account gratuito su cloudflare.com.
+2. Token API: Profilo → API Tokens → Create token → modello *Edit Cloudflare Workers*; nella Account policy
+   aggiungi **D1 → Edit** e scegli il tuo account; elimina la Zone policy (senza dominio non serve); scadenza 1 anno.
+3. Secret su GitHub: `CLOUDFLARE_API_TOKEN` (il token), `CLOUDFLARE_ACCOUNT_ID` (lo trovi in Workers & Pages, a
+   destra) e `ADMIN_PASSWORD` (una password tua, diversa da quella del sito: protegge la pagina degli accessi).
+4. Al giro successivo il workflow pubblica il registro (`worker/`) e il sito invia gli accessi.
+   La pagina riservata è `…/daily-brief/accessi/`: riepilogo, dispositivi (con un nome che scrivi tu),
+   accessi per giorno, pagine più lette, ultimi accessi, **Scarica CSV**, ed "Escludi questo dispositivo".
+In alternativa i dati si vedono anche dal pannello Cloudflare: Storage & databases → D1 → daily-brief-accessi.
+
 **Se qualcosa va storto**
 - Giro rosso sul passo *Archivia il digest* → permessi del passo 3.2 non salvati.
 - Giro rosso su *deploy* → Source di Pages non impostata su "GitHub Actions" (passo 3.1).
@@ -391,12 +405,13 @@ newsfeed/
   translate.py               traduzione (Argos locale, DeepL facoltativo), cache, link Google Traduttore
   fulltext.py                testo completo degli articoli gratuiti (robots.txt, trafilatura, cache)
   classify.py                report → Dati, editoriali, fonte più completa, tipo di storia
+  access.py                  registro accessi: segnale dalle pagine, pagina riservata accessi/
   pages.py                   pagine interne: testo dal feed o dalla pagina, oppure sommario con il motivo
   crypto.py                  cifratura delle pagine e pagina di accesso con password
   vendor/apply_bpe.py        tokenizzatore BPE per alcuni modelli Argos (licenza MIT)
   static/fonts/              font incluse e licenze
 .github/workflows/           esecuzione pianificata + GitHub Pages
-tests/test_pipeline.py       38 test + tests/test_classify.py 6 (pytest; uno apre il sito cifrato in un browser vero, se c'è playwright)
+tests/test_pipeline.py       38 test + tests/test_classify.py 7 (pytest; uno apre il sito cifrato in un browser vero, se c'è playwright)
 ```
 
 Test: `pip install pytest && python -m pytest -q`.
