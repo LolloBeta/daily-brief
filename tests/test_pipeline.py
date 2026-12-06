@@ -569,8 +569,9 @@ genannt; die Delegationen sollen am Montag eintreffen und zunächst getrennt ber
 
 
 class _Resp:
-    def __init__(self, status, text="", url=""):
+    def __init__(self, status, text="", url="", ctype="text/html; charset=utf-8"):
         self.status_code, self.text, self.url = status, text, url
+        self.headers = {"Content-Type": ctype}
 
 
 def test_fulltext_respects_robots_and_extracts(monkeypatch):
@@ -582,6 +583,8 @@ def test_fulltext_respects_robots_and_extracts(monkeypatch):
             return _Resp(404)
         if url == "https://no.test/robots.txt":
             return _Resp(200, "User-agent: *\nDisallow: /")
+        if url.startswith("https://ok.test/doc"):
+            return _Resp(200, "%PDF-1.7", url, "application/pdf")
         if url.startswith("https://ok.test/short"):
             return _Resp(200, "<html><body><p>Abbonati per leggere.</p></body></html>", url)
         return _Resp(200, ARTICLE_HTML, url)
@@ -589,7 +592,9 @@ def test_fulltext_respects_robots_and_extracts(monkeypatch):
     monkeypatch.setattr(fetch_mod.requests.Session, "get", fake_get)
     with Store(":memory:") as st:
         f = FullTextFetcher(st.conn, min_chars=300)
-        res = f.fetch(["https://ok.test/a", "https://no.test/b", "https://ok.test/short"])
+        res = f.fetch(["https://ok.test/a", "https://no.test/b", "https://ok.test/short", "https://ok.test/doc",
+                       "https://ok.test/paper.pdf"])
+        assert res["https://ok.test/doc"].status == "not_html" and res["https://ok.test/paper.pdf"].status == "not_html"
         assert res["https://ok.test/a"].ok and res["https://ok.test/a"].blocks[1] == ("h", "Erste Schritte")
         assert res["https://ok.test/a"].image == "https://img.test/a.jpg"
         assert res["https://no.test/b"].status == "robots"

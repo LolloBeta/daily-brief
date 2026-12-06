@@ -26,6 +26,7 @@ import requests
 from .fetch import USER_AGENT
 
 log = logging.getLogger(__name__)
+logging.getLogger("trafilatura").setLevel(logging.CRITICAL)  # i suoi errori su pagine strane non servono nel log
 ROBOTS_AGENT = "personal-newsfeed"
 
 SCHEMA = """
@@ -137,6 +138,8 @@ class FullTextFetcher:
              datetime.now(timezone.utc).isoformat(timespec="seconds")))
 
     def _fetch_one(self, link: str, session: requests.Session, robots: Robots) -> FullText:
+        if urlsplit(link).path.lower().endswith(".pdf"):
+            return FullText(link, "not_html", [])  # documenti PDF (comunicati, paper): restano link esterni
         if not robots.allowed(link):
             return FullText(link, "robots", [])
         try:
@@ -146,6 +149,8 @@ class FullTextFetcher:
             return FullText(link, "error", [])
         if r.status_code >= 400:
             return FullText(link, f"http_{r.status_code}", [])
+        if "html" not in r.headers.get("Content-Type", "text/html").lower():
+            return FullText(link, "not_html", [])
         try:
             blocks, image = extract(r.text, r.url)
         except Exception as exc:  # pagina malformata
@@ -176,7 +181,7 @@ class FullTextFetcher:
                 robots = Robots(session, self.timeout)
                 for ft in pool.map(lambda l: self._fetch_one(l, session, robots), todo):
                     out[ft.link] = ft
-                    if ft.status in ("ok", "robots", "short") or ft.status.startswith("http_4"):
+                    if ft.status in ("ok", "robots", "short", "not_html") or ft.status.startswith("http_4"):
                         self._save(ft)  # gli errori temporanei (rete, 5xx) si ritentano al giro dopo
             self.conn.commit()
         stats: dict[str, int] = {}
