@@ -668,11 +668,27 @@ def test_locked_site_opens_in_browser_with_password(tmp_path):
             pg.click("text=Leggi nel sito")  # la chiave ricordata apre anche la pagina articolo
             pg.wait_for_selector("text=Il governo è pronto.", timeout=20000)
             assert pg.is_hidden("text=Die Regierung ist bereit.")
-            pg.click("button.ot")
-            assert pg.is_visible("text=Die Regierung ist bereit.")
+            assert pg.locator("button.ot").count() == 2  # uno per paragrafo tradotto, nascosto finché non serve
+            pg.click("#allorig")
+            assert pg.is_visible("text=Die Regierung ist bereit.") and pg.is_visible("text=Beobachter sehen Deeskalation.")
+            pg.click("#allorig")
+            assert pg.is_hidden("text=Die Regierung ist bereit.")
             assert pg.is_visible("text=Tradotto automaticamente dal tedesco")
             b.close()
     except Exception as exc:
         if "Executable doesn't exist" in str(exc):
             pytest.skip("browser di playwright non installato")
         raise
+
+
+def test_clean_blocks_removes_title_dates_and_email_mask():
+    from newsfeed.fulltext import clean_blocks
+    title = "Federal Reserve Board announces approval of application by First Bancorp"
+    blocks = [("p", "December 04, 2026"), ("h", title), ("p", "For release at 4:30 p.m. EST"),
+              ("p", "The Federal Reserve Board on Friday announced its approval of the application by First Bancorp, "
+                    "of Southern Pines, North Carolina, to merge with First Carolina Bancshares Corporation."),
+              ("h", "Background"), ("p", "For media inquiries, please email [email protected] or call (202) 452-2955.")]
+    out = clean_blocks(blocks, title)
+    assert out[0][1].startswith("The Federal Reserve Board on Friday")
+    assert ("h", "Background") in out
+    assert out[-1][1] == "For media inquiries, please email or call (202) 452-2955."

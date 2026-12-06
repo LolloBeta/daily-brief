@@ -583,12 +583,17 @@ ART_CSS = """
 .art .caption{font:400 12.5px/1.4 var(--sans);color:var(--muted);margin:0 0 26px}
 .art .body p{font:400 19px/1.68 var(--serif);margin:0 0 4px}
 .art .body h2{font:600 22px/1.3 var(--serif);margin:30px 0 10px}
-.art .para{margin:0 0 18px}
-.art .ot{font:600 11px/1 var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--red);background:none;border:0;
-  padding:4px 0;cursor:pointer;opacity:.75}
-.art .ot:hover{opacity:1}
+.art .para{margin:0 0 18px;position:relative}
+.art .ot{position:absolute;left:-46px;top:2px;width:30px;height:30px;border:1px solid var(--rule);border-radius:50%;
+  background:var(--paper);color:var(--muted);font:600 13px/1 var(--sans);cursor:pointer;opacity:0;transition:opacity .15s}
+.art .para:hover .ot,.art .ot:focus{opacity:1}
+.art .ot:hover{color:var(--red);border-color:var(--red)}
 .art .orig{font:italic 400 16.5px/1.6 var(--serif);color:var(--muted);border-left:2px solid var(--rule);padding:2px 0 2px 14px;
   margin:6px 0 0}
+.art .switch{display:flex;align-items:center;gap:10px;margin:0 0 22px;font:500 13px/1.3 var(--sans);color:var(--muted)}
+.art .switch button{font:600 12px/1 var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--red);
+  background:none;border:1px solid var(--red);padding:7px 10px;cursor:pointer}
+.art .switch button[aria-pressed=true]{background:var(--red);color:#fff}
 .art .note{font:400 13px/1.55 var(--sans);color:var(--muted);border-top:1px solid var(--strong);margin-top:34px;padding-top:14px}
 .art .note a{color:var(--ink);text-decoration:underline}
 .art .also{margin-top:22px}
@@ -596,10 +601,18 @@ ART_CSS = """
 .art .also ul{padding-left:18px}
 .art .also li{font:400 15px/1.45 var(--serif);margin:0 0 6px}
 @media (max-width:720px){.art h1{font-size:31px}.art .body p{font-size:18px}.art .catenaccio{font-size:17px}}
+@media (max-width:900px),(hover:none){.art .ot{display:none}}
 """
 
-TOGGLE_JS = """<script>document.addEventListener('click',function(e){var b=e.target.closest('.ot');if(!b)return;
-var o=b.parentNode.querySelector('.orig');o.hidden=!o.hidden;b.textContent=o.hidden?'originale':'nascondi originale';});
+TOGGLE_JS = """<script>
+document.addEventListener('click',function(e){
+  var b=e.target.closest('.ot');
+  if(b){var o=b.parentNode.querySelector('.orig');o.hidden=!o.hidden;return;}
+  var s=e.target.closest('#allorig');
+  if(s){var on=s.getAttribute('aria-pressed')!=='true';s.setAttribute('aria-pressed',on);
+    s.textContent=on?'Nascondi originale':'Mostra originale';
+    document.querySelectorAll('.art .orig').forEach(function(o){o.hidden=!on;});}
+});
 if(location.hash){var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();}</script>"""
 
 
@@ -639,11 +652,14 @@ def render_article_page(st: dict, d: dict, view: dict, cfg: Config) -> str:
         if kind == "h":
             body.append(f"<h2>{escape(shown)}</h2>")
         elif translated and shown != text:
-            body.append(f'<div class="para"><p>{escape(shown)}</p><button class="ot" type="button">originale</button>'
+            body.append(f'<div class="para"><button class="ot" type="button" title="Mostra l’originale di questo '
+                        f'paragrafo" aria-label="Originale">↔</button><p>{escape(shown)}</p>'
                         f'<p class="orig" lang="{escape(lang)}" hidden>{escape(text)}</p></div>')
         else:
             body.append(f'<div class="para"><p>{escape(shown)}</p></div>')
 
+    switch = (f'<div class="switch"><button id="allorig" type="button" aria-pressed="false">Mostra originale</button>'
+              f'<span>Testo {escape(lang_name(lang))} sotto ogni paragrafo</span></div>' if translated else "")
     others = [a for a in st["articles"] if a["link"] != st["link"]]
     also = ""
     if others:
@@ -656,7 +672,7 @@ def render_article_page(st: dict, d: dict, view: dict, cfg: Config) -> str:
     note = (f'<div class="note">Fonte: <b>{escape(st["outlet"])}</b>'
             f'{", in " + escape(lang_name(lang)) if lang else ""} — {_link(st["link"], "articolo originale")}. '
             + ("Testo estratto dalla pagina originale e tradotto automaticamente: può contenere errori; per i passaggi "
-               "importanti usa “originale” sotto ogni paragrafo. " if translated else
+               "importanti usa “Mostra originale” (o ↔ accanto al paragrafo, da computer). " if translated else
                "Testo estratto dalla pagina originale. ")
             + "Copia privata per uso personale.</div>")
 
@@ -665,7 +681,7 @@ def render_article_page(st: dict, d: dict, view: dict, cfg: Config) -> str:
     main = (f'<article class="art"><span class="kicker">{escape(st.get("_section", ""))}</span>'
             f'<h1>{escape(st["headline"])}</h1>'
             + (f'<p class="catenaccio">{escape(st["summary"])}</p>' if st.get("summary") else "")
-            + f'<div class="byline">{"".join(byline)}</div>{fig}<div class="body">{"".join(body)}</div>{note}{also}'
+            + f'<div class="byline">{"".join(byline)}</div>{fig}{switch}<div class="body">{"".join(body)}</div>{note}{also}'
             + '</article>')
     html_ = _page(f'{st["headline"]} — {cfg.settings.site_title}',
                   _masthead(cfg, None, prefix, head_nav) + f'<main class="wrap">{main}</main>' + TOGGLE_JS,

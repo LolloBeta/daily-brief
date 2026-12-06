@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import threading
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -91,6 +92,34 @@ class Robots:
         if isinstance(entry, bool):
             return entry
         return entry.can_fetch(ROBOTS_AGENT, url)
+
+
+_DATEISH = re.compile(r"\b(19|20)\d{2}\b|\d{1,2}[:.]\d{2}|\b(release|embargo|updated|aggiornato|published|"
+                      r"pubblicato|veröffentlicht|stand)\b", re.I)
+_EMAIL_MASK = re.compile(r"\s*\[email(?:&#160;|\s)*protected\]\s*", re.I)
+
+
+def _norm(t: str) -> str:
+    return re.sub(r"\W+", " ", t).strip().lower()
+
+
+def clean_blocks(blocks: list[tuple[str, str]], title: str) -> list[tuple[str, str]]:
+    """Toglie il titolo ripetuto e le righe di servizio iniziali (data, "For release at…", "Aggiornato alle…")
+    prima del primo vero paragrafo, e la scritta "[email protected]" con cui alcuni siti nascondono le email."""
+    t = _norm(title)
+    out: list[tuple[str, str]] = []
+    started = False
+    for kind, text in blocks:
+        text = _EMAIL_MASK.sub(" ", text).strip()
+        if not text or (t and _norm(text) == t):
+            continue
+        if not started:
+            if kind == "p" and len(text) >= 120:
+                started = True
+            elif len(text) < 90 and (_DATEISH.search(text) or kind == "h"):
+                continue  # data, orario, "per il rilascio", sottotitolo prima del testo
+        out.append((kind, text))
+    return out
 
 
 def extract(html: str, url: str) -> tuple[list[tuple[str, str]], str | None]:

@@ -94,7 +94,7 @@ def cmd_build(cfg, failed: list[dict] | None = None) -> Path:
 def build_pages(cfg, conn, translator, digests: list[dict], now) -> dict:
     """Testo completo (e tradotto) degli articoli gratuiti delle storie in pagina.
     Digest di oggi: scarica i testi nuovi. Digest precedenti: solo testi già nel database."""
-    from .fulltext import FullTextFetcher, page_id
+    from .fulltext import FullTextFetcher, clean_blocks, page_id
 
     s = cfg.settings
     target = s.display_language
@@ -122,11 +122,15 @@ def build_pages(cfg, conn, translator, digests: list[dict], now) -> dict:
     for link, ft in texts.items():
         if not ft.ok or link not in by_story:
             continue
-        lang = by_story[link].get("lang") or ""
+        story = by_story[link]
+        lang = story.get("lang") or ""
+        blocks = clean_blocks(ft.blocks, story.get("headline_orig") or "")
+        if sum(len(t) for _, t in blocks) < 300:
+            continue
         blocks_tr = None
         if translator is not None and lang and lang != target:
-            blocks_tr = translator.translate([t for _, t in ft.blocks], lang, target)
-        pages[page_id(link)] = {"blocks": ft.blocks, "blocks_tr": blocks_tr, "image": ft.image}
+            blocks_tr = translator.translate([t for _, t in blocks], lang, target)
+        pages[page_id(link)] = {"blocks": blocks, "blocks_tr": blocks_tr, "image": ft.image}
     return pages
 
 
