@@ -1,0 +1,76 @@
+name: Confronto modelli di traduzione
+
+# Workflow separato dal giro quotidiano: parte solo a mano (Actions → Confronto modelli di traduzione → Run workflow).
+# Legge il database dell'ultimo giro (in sola lettura), traduce lo stesso campione con i modelli scelti, misura i
+# tempi e produce un confronto alla cieca. Non pubblica nulla e non modifica il sito.
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "Modelli da confrontare (600M, 1.3B, 3.3B), separati da virgola"
+        default: "600M,1.3B"
+      per_lang:
+        description: "Titoli per lingua (più metà sommari)"
+        default: "40"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-traduzione
+  cancel-in-progress: true
+
+jobs:
+  confronto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      # stesso database e stessi modelli del giro quotidiano (solo lettura: qui non si salvano)
+      - name: Database dell'ultimo giro
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: newsdb-none
+          restore-keys: newsdb-
+      - name: Modello attuale (600M)
+        uses: actions/cache/restore@v4
+        with:
+          path: models
+          key: models-v3-${{ hashFiles('sources.yaml') }}
+          restore-keys: models-v3-
+      # i modelli più grandi hanno una cache propria, così non appesantiscono quella del giro quotidiano
+      - name: Modelli più grandi
+        id: big
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            models/nllb-200-distilled-1.3B-ct2-int8
+            models/nllb-200-3.3B-ct2-int8
+          key: nllb-big-v1-${{ inputs.models }}
+
+      - name: Confronto
+        run: python scripts/benchmark_translation.py --models "${{ inputs.models }}" --per-lang "${{ inputs.per_lang }}" --out bench
+
+      - name: Salva i modelli più grandi
+        if: always() && steps.big.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            models/nllb-200-distilled-1.3B-ct2-int8
+            models/nllb-200-3.3B-ct2-int8
+          key: nllb-big-v1-${{ inputs.models }}
+
+      - name: Risultati (da scaricare in fondo alla pagina del giro)
+        uses: actions/upload-artifact@v4
+        with:
+          name: confronto-traduzioni
+          path: bench/
+          retention-days: 14

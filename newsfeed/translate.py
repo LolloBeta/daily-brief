@@ -261,6 +261,11 @@ class ArgosEngine:
 
 
 NLLB_REPO = "JustFrederik/nllb-200-distilled-600M-ct2-int8"
+NLLB_MODELS = {  # per il confronto (scripts/benchmark_translation.py)
+    "600M": NLLB_REPO,
+    "1.3B": "JustFrederik/nllb-200-distilled-1.3B-ct2-int8",
+    "3.3B": "JustFrederik/nllb-200-3.3B-ct2-int8",
+}
 NLLB_FILES = ("config.json", "shared_vocabulary.txt", "sentencepiece.bpe.model", "model.bin")
 NLLB_CODES = {
     "en": "eng_Latn", "it": "ita_Latn", "de": "deu_Latn", "fr": "fra_Latn", "es": "spa_Latn", "pt": "por_Latn",
@@ -278,7 +283,8 @@ class NLLBEngine:
     name = "nllb"
 
     def __init__(self, models_dir: Path, beam_size: int = 2, repo: str = NLLB_REPO, threads: int = 0):
-        self.dir = Path(models_dir) / "nllb-600m"
+        # il modello predefinito resta in "nllb-600m" (cache esistente); gli altri in una cartella col nome del repo
+        self.dir = Path(models_dir) / ("nllb-600m" if repo == NLLB_REPO else repo.split("/")[-1])
         self.repo, self.beam_size, self.threads = repo, beam_size, threads
         self._model = None
         self._failed: str | None = None
