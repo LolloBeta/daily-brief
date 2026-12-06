@@ -56,6 +56,15 @@ Per titoli e sommari tradotti meglio: crea un account su <https://www.deepl.com/
 variables → Actions → New repository secret**, nome `DEEPL_API_KEY`, valore la chiave. Il programma usa DeepL solo
 per i testi mostrati in pagina e si ferma a `deepl_monthly_budget` (450.000) caratteri al mese, poi torna ad Argos.
 
+**Passo 7 (consigliato). Sito privato e articoli da leggere nel sito**
+**Settings → Secrets and variables → Actions → New repository secret**, nome `SITE_PASSWORD`, valore una password
+a tua scelta (lunga: è l'unica protezione). Dal giro successivo:
+- ogni pagina del sito è cifrata: chi la apre vede solo la richiesta di password; tu la inserisci una volta per
+  dispositivo ("Ricorda su questo dispositivo");
+- gli articoli gratuiti si leggono **dentro il sito**, in una pagina articolo (occhiello, titolo, catenaccio, testata,
+  foto, testo), tradotti in italiano, con "originale" sotto ogni paragrafo per vedere il testo nella lingua di partenza.
+Senza `SITE_PASSWORD` il sito resta pubblico e il testo degli articoli non viene mai scaricato né pubblicato.
+
 **Se qualcosa va storto**
 - Giro rosso sul passo *Archivia il digest* → permessi del passo 3.2 non salvati.
 - Giro rosso su *deploy* → Source di Pages non impostata su "GitHub Actions" (passo 3.1).
@@ -185,6 +194,24 @@ nel database: un titolo già visto non viene ritradotto.
 
 ---
 
+## 3quater. Lettura nel sito
+
+Attiva solo con `SITE_PASSWORD` (passo 7). Per ogni storia leggibile in pagina (fino a `full_text_max`, 80):
+1. si controlla `robots.txt` del sito: se vieta i programmi automatici, l'articolo resta un link esterno;
+2. si scarica la pagina (una sola richiesta, nessun tentativo di aggirare paywall o blocchi) e se ne estrae il testo
+   con *trafilatura*; se il testo è più corto di 600 caratteri (anteprima, muro dei cookie) resta un link esterno;
+3. il testo è tradotto paragrafo per paragrafo col motore locale (la traduzione resta in cache);
+4. la pagina articolo viene cifrata come il resto del sito.
+
+Il testo degli articoli sta solo nel database (cache di GitHub Actions) e, cifrato, nel sito: non finisce mai nel
+repository. Restano pubblici, come prima, l'archivio `archive/*.json.gz` (titoli e sommari dei feed) e `feed.xml`.
+Il link "Traduzione Google" in cima a ogni articolo resta come alternativa: per le lingue dove il motore locale è debole
+(cinese, giapponese, arabo, persiano, ebraico) di solito traduce meglio.
+
+Cifratura: AES-256-GCM, chiave ricavata dalla password con PBKDF2-SHA256 a 600.000 iterazioni; la pagina viene decifrata
+nel browser (Web Crypto). Sul dispositivo si salva la chiave ricavata, non la password. Il "sale" è in
+`archive/salt.txt` (pubblico per costruzione). Per cambiare password basta cambiare il secret.
+
 ## 3ter. Tempi e peso della pagina
 
 **Le immagini non pesano sullo scaricamento.** Il programma non scarica nessuna immagine: legge solo l'indirizzo che
@@ -311,10 +338,12 @@ newsfeed/
   render.py                  sito HTML + feed Atom
   importer.py                foglio Excel → sources.yaml
   translate.py               traduzione (Argos locale, DeepL facoltativo), cache, link Google Traduttore
+  fulltext.py                testo completo degli articoli gratuiti (robots.txt, trafilatura, cache)
+  crypto.py                  cifratura delle pagine e pagina di accesso con password
   vendor/apply_bpe.py        tokenizzatore BPE per alcuni modelli Argos (licenza MIT)
   static/fonts/              font incluse e licenze
 .github/workflows/           esecuzione pianificata + GitHub Pages
-tests/test_pipeline.py       28 test (pytest)
+tests/test_pipeline.py       32 test (pytest; uno apre il sito cifrato in un browser vero, se c'è playwright)
 ```
 
 Test: `pip install pytest && python -m pytest -q`.

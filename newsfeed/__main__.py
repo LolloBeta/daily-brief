@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,7 @@ from .digest import build_digest, load_digests, save_digest
 from .fetch import fetch_all
 from .models import load_config
 from .render import render_site
+from .crypto import PageLocker, load_salt
 from .store import Store
 from .translate import Translator, lang_name
 
@@ -66,12 +68,66 @@ def cmd_build(cfg, failed: list[dict] | None = None) -> Path:
             log.info("Traduzioni: %s (%.0fs)%s", {k: v for k, v in translator.stats.items() if v},
                      time.monotonic() - t0,
                      "" if not translator.unavailable else f" · non disponibili: {translator.unavailable}")
-    path = save_digest(digest, cfg.archive_dir)
-    out = render_site(load_digests(cfg.archive_dir), cfg)
+        path = save_digest(digest, cfg.archive_dir)
+        digests = load_digests(cfg.archive_dir)
+
+        # Sito protetto da password → si possono leggere gli articoli gratuiti dentro il sito.
+        # Senza password il sito resta pubblico e il testo degli articoli NON viene mai pubblicato.
+        password = os.environ.get(cfg.settings.site_password_env, "")
+        locker, pages = None, {}
+        if password:
+            locker = PageLocker(password, load_salt(cfg.archive_dir / "salt.txt"), cfg.settings.site_title)
+            if cfg.settings.full_text:
+                t0 = time.monotonic()
+                pages = build_pages(cfg, store.conn, translator, digests, now)
+                log.info("Pagine articolo: %d (%.0fs)", len(pages), time.monotonic() - t0)
+        elif cfg.settings.full_text:
+            log.warning("%s non impostata: sito pubblico, gli articoli si aprono sul sito della testata",
+                        cfg.settings.site_password_env)
+    out = render_site(digests, cfg, pages, locker)
     log.info("Digest %s: %d storie da %d articoli → %s", digest["date"], digest["stats"]["stories_shown"],
              digest["stats"]["articles"], path.name)
     log.info("Sito: %s", (out / "index.html").resolve())
     return out
+
+
+def build_pages(cfg, conn, translator, digests: list[dict], now) -> dict:
+    """Testo completo (e tradotto) degli articoli gratuiti delle storie in pagina.
+    Digest di oggi: scarica i testi nuovi. Digest precedenti: solo testi già nel database."""
+    from .fulltext import FullTextFetcher, page_id
+
+    s = cfg.settings
+    target = s.display_language
+    cutoff = (now - timedelta(days=s.retention_days)).isoformat(timespec="seconds")
+    fetcher = FullTextFetcher(conn, timeout=s.timeout_seconds, workers=s.max_workers)
+    conn.execute("DELETE FROM fulltext WHERE fetched < ?", (cutoff,))
+
+    def candidates(d):
+        for sec in d["sections"]:
+            for st in sec["stories"]:
+                if st.get("readable") and "news.google.com" not in st["link"]:
+                    yield st
+
+    today = list(candidates(digests[0]))[: s.full_text_max] if digests else []
+    texts = fetcher.fetch([st["link"] for st in today])
+    for d in digests[1:]:
+        for st in candidates(d):
+            if st["link"] not in texts:
+                cached = fetcher._cached(st["link"])
+                if cached is not None:
+                    texts[st["link"]] = cached
+
+    pages = {}
+    by_story = {st["link"]: st for d in digests for st in candidates(d)}
+    for link, ft in texts.items():
+        if not ft.ok or link not in by_story:
+            continue
+        lang = by_story[link].get("lang") or ""
+        blocks_tr = None
+        if translator is not None and lang and lang != target:
+            blocks_tr = translator.translate([t for _, t in ft.blocks], lang, target)
+        pages[page_id(link)] = {"blocks": ft.blocks, "blocks_tr": blocks_tr, "image": ft.image}
+    return pages
 
 
 def cmd_check(cfg) -> int:

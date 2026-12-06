@@ -52,6 +52,7 @@ jobs:
       - name: Scarica feed, traduci e genera il digest
         env:
           DEEPL_API_KEY: ${{ secrets.DEEPL_API_KEY }}   # facoltativo: se manca si usa solo il motore locale
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}   # se c'è: sito protetto e articoli leggibili nel sito
         run: python -m newsfeed run
 
       - name: Salva database

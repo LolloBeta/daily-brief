@@ -552,3 +552,122 @@ def test_archive_is_compressed_and_backward_compatible(tmp_path):
     save_digest({"date": "2026-12-06", "x": 1}, tmp_path)
     assert [d["date"] for d in load_digests(tmp_path)] == ["2026-12-06", "2026-12-05"]
     assert (tmp_path / "2026-12-06.json.gz").exists()
+
+
+# --- lettura nel sito: testo completo, robots.txt, cifratura -------------------------------
+
+ARTICLE_HTML = """<html><head><meta property="og:image" content="https://img.test/a.jpg"></head><body>
+<nav>Home Sport Meteo</nav><article><h1>Gespräche in Valdora</h1>
+<p>Die Regierung von Arvenia hat am Sonntag erklärt, dass sie zu direkten Gesprächen mit Belmora bereit sei. Das Treffen
+soll in der kommenden Woche in Valdora stattfinden, wie ein Sprecher des Außenministeriums mitteilte.</p>
+<h2>Erste Schritte</h2>
+<p>Beobachter sehen darin einen ersten Schritt zur Deeskalation. Seit Beginn des Grenzkriegs sind nach Angaben der
+Vereinten Nationen tausende Menschen aus der Region geflohen, viele davon in die Nachbarländer.</p>
+<p>Ein Sprecher sagte, man wolle Frieden. Weitere Einzelheiten über den Ablauf der Gespräche wurden zunächst nicht
+genannt; die Delegationen sollen am Montag eintreffen und zunächst getrennt beraten.</p></article>
+<footer>Impressum Datenschutz</footer></body></html>"""
+
+
+class _Resp:
+    def __init__(self, status, text="", url=""):
+        self.status_code, self.text, self.url = status, text, url
+
+
+def test_fulltext_respects_robots_and_extracts(monkeypatch):
+    pytest.importorskip("trafilatura")
+    from newsfeed.fulltext import FullTextFetcher
+
+    def fake_get(self, url, **kw):
+        if url == "https://ok.test/robots.txt":
+            return _Resp(404)
+        if url == "https://no.test/robots.txt":
+            return _Resp(200, "User-agent: *\nDisallow: /")
+        if url.startswith("https://ok.test/short"):
+            return _Resp(200, "<html><body><p>Abbonati per leggere.</p></body></html>", url)
+        return _Resp(200, ARTICLE_HTML, url)
+
+    monkeypatch.setattr(fetch_mod.requests.Session, "get", fake_get)
+    with Store(":memory:") as st:
+        f = FullTextFetcher(st.conn, min_chars=300)
+        res = f.fetch(["https://ok.test/a", "https://no.test/b", "https://ok.test/short"])
+        assert res["https://ok.test/a"].ok and res["https://ok.test/a"].blocks[1] == ("h", "Erste Schritte")
+        assert res["https://ok.test/a"].image == "https://img.test/a.jpg"
+        assert res["https://no.test/b"].status == "robots"
+        assert res["https://ok.test/short"].status == "short"
+        # seconda volta: dalla cache, nessuna richiesta
+        monkeypatch.setattr(fetch_mod.requests.Session, "get", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+        assert f.fetch(["https://ok.test/a"])["https://ok.test/a"].ok
+
+
+def test_page_locker_roundtrip():
+    pytest.importorskip("cryptography")
+    import base64, gzip, re
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from newsfeed.crypto import PageLocker, derive_key
+    salt = b"0123456789abcdef"
+    page = PageLocker("segreta", salt, "Daily Brief").lock("<p>testo privato</p>")
+    assert "testo privato" not in page and "Daily Brief" in page
+    get = lambda k: re.search(k + r':"([^"]*)"', page).group(1)
+    plain = AESGCM(derive_key("segreta", salt)).decrypt(base64.b64decode(get("iv")), base64.b64decode(get("data")), None)
+    assert gzip.decompress(plain) == b"<p>testo privato</p>"
+
+
+def _locked_site(tmp_path):
+    from newsfeed.crypto import PageLocker
+    from newsfeed.fulltext import page_id
+    from newsfeed.render import render_site
+    cfg = load_config(ROOT / "config.yaml")
+    cfg.root = tmp_path
+    st = {"headline": "Colloqui a Valdora", "headline_orig": "Gespräche in Valdora", "lang": "de", "lang_name": "tedesco",
+          "outlet": "Tagesschau", "link": "https://t.test/1", "link_tr": None, "readable": True, "access": "free",
+          "image": None, "summary": "Arvenia pronta a trattare.", "score": 2, "n_outlets": 1,
+          "first_published": NOW.isoformat(), "last_published": NOW.isoformat(), "translated": True,
+          "articles": [{"source": "T", "outlet": "Tagesschau", "title": "Colloqui a Valdora", "title_orig": "Gespräche",
+                        "lang": "de", "lang_name": "tedesco", "paywall": False, "link": "https://t.test/1", "link_tr": None}]}
+    d = {"date": NOW.date().isoformat(), "generated_at": NOW.isoformat(), "timezone": "Europe/Rome", "window_hours": 30,
+         "stats": {"articles": 1, "outlets": 1, "stories_shown": 1, "failed_sources": []}, "sidebar_section": "",
+         "sections": [{"id": "geopolitica", "title": "Politica internazionale", "rank": "coverage", "stories": [st]}]}
+    pages = {page_id("https://t.test/1"): {"blocks": [("p", "Die Regierung ist bereit."), ("h", "Schritte"),
+                                                      ("p", "Beobachter sehen Deeskalation.")],
+                                           "blocks_tr": ["Il governo è pronto.", "Passi", "Gli osservatori vedono distensione."],
+                                           "image": None}}
+    return cfg, d, pages, page_id("https://t.test/1"), PageLocker, render_site
+
+
+def test_article_pages_only_when_locked(tmp_path):
+    pytest.importorskip("cryptography")
+    cfg, d, pages, pid, PageLocker, render_site = _locked_site(tmp_path)
+    import copy
+    out = render_site([copy.deepcopy(d)], cfg, pages, locker=None)  # niente password → niente testo pubblicato
+    assert not (out / "a").exists() and "Die Regierung" not in (out / "index.html").read_text()
+    out = render_site([copy.deepcopy(d)], cfg, pages, locker=PageLocker("pw", b"s" * 16, "Daily Brief"))
+    page = (out / "a" / f"{pid}.html").read_text()
+    assert "Il governo è pronto" not in page and "Sito privato" in page  # tutto cifrato
+    assert (out / "robots.txt").read_text().startswith("User-agent: *")
+
+
+def test_locked_site_opens_in_browser_with_password(tmp_path):
+    pytest.importorskip("cryptography")
+    sync_api = pytest.importorskip("playwright.sync_api")
+    cfg, d, pages, pid, PageLocker, render_site = _locked_site(tmp_path)
+    out = render_site([d], cfg, pages, locker=PageLocker("pw-giusta", b"s" * 16, "Daily Brief"))
+    try:
+        with sync_api.sync_playwright() as p:
+            b = p.chromium.launch()
+            pg = b.new_page()
+            pg.goto((out / "index.html").as_uri())
+            pg.fill("#pw", "sbagliata"); pg.click("button")
+            pg.wait_for_function("document.getElementById('err').textContent.includes('errata')", timeout=20000)
+            pg.fill("#pw", "pw-giusta"); pg.click("button")
+            pg.wait_for_selector("text=Leggi nel sito", timeout=20000)
+            pg.click("text=Leggi nel sito")  # la chiave ricordata apre anche la pagina articolo
+            pg.wait_for_selector("text=Il governo è pronto.", timeout=20000)
+            assert pg.is_hidden("text=Die Regierung ist bereit.")
+            pg.click("button.ot")
+            assert pg.is_visible("text=Die Regierung ist bereit.")
+            assert pg.is_visible("text=Tradotto automaticamente dal tedesco")
+            b.close()
+    except Exception as exc:
+        if "Executable doesn't exist" in str(exc):
+            pytest.skip("browser di playwright non installato")
+        raise

@@ -69,7 +69,11 @@ class Settings:
     translation_beam_size: int = 2    # qualità/velocità del motore locale (1 = più veloce)
     deepl_monthly_budget: int = 450_000  # caratteri/mese da usare con DeepL (se c'è la chiave), poi motore locale
     deepl_scope: str = "headlines"    # "headlines" = solo titoli principali; "headlines+summaries" = anche i sommari
-    hide_teaser_titles: bool = True   # nascondi gli articoli a pagamento il cui titolo da solo non dice la notizia
+    hide_teaser_titles: bool = True
+    # --- lettura nel sito ---
+    site_password_env: str = "SITE_PASSWORD"  # variabile d'ambiente / secret con la password del sito
+    full_text: bool = True            # con password: testo completo degli articoli gratuiti dentro il sito
+    full_text_max: int = 80           # articoli scaricati per giro (solo le storie leggibili in pagina)   # nascondi gli articoli a pagamento il cui titolo da solo non dice la notizia
 
 
 @dataclass

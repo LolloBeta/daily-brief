@@ -239,8 +239,12 @@ def _link(url: str, inner: str, cls: str = "") -> str:
 
 
 def _href(x: dict) -> str:
-    """Link da usare: la traduzione automatica se prevista, altrimenti l'originale."""
-    return x.get("link_tr") or x["link"]
+    """Link da usare: la pagina interna del sito se c'è, poi la traduzione automatica, poi l'originale."""
+    return x.get("_page") or x.get("link_tr") or x["link"]
+
+
+def _target(x: dict) -> str:
+    return "" if x.get("_page") else ' target="_blank" rel="noopener"'
 
 
 def _orig_tip(x: dict, key_t: str = "headline", key_o: str = "headline_orig") -> str:
@@ -258,7 +262,7 @@ def lang_name_cap(code: str) -> str:
 def _hl(st: dict) -> str:
     tip = _orig_tip(st)
     t = f' title="{escape(tip)}"' if tip else ""
-    return f'<a href="{escape(_href(st))}" target="_blank" rel="noopener"{t}>{escape(st["headline"])}</a>'
+    return f'<a href="{escape(_href(st))}"{_target(st)}{t}>{escape(st["headline"])}</a>'
 
 
 def _fig(st: dict) -> str:
@@ -266,6 +270,8 @@ def _fig(st: dict) -> str:
         return ""
     img = (f'<img src="{escape(st["image"])}" alt="" loading="lazy" referrerpolicy="no-referrer" '
            f'onerror="var a=this.closest(\'article\');if(a)a.classList.add(\'noimg\');this.parentNode.remove()">')
+    if st.get("_page"):
+        return f'<a class="fig" href="{escape(st["_page"])}">{img}</a>'
     return _link(_href(st), img, "fig")
 
 
@@ -285,6 +291,10 @@ def _act(st: dict) -> str:
         extra = f" · {escape(lang)}" if lang else ""
         return (f'<div class="act"><span class="pw" title="Articolo {what}">€</span>'
                 f'<span>Solo titolo · {escape(st["outlet"])}{extra}</span></div>')
+    if st.get("_page"):
+        tr = f" · tradotto {escape(from_lang(st['lang']))}" if st.get("lang") not in ("", "it", None) else ""
+        return (f'<div class="act"><a class="go" href="{escape(st["_page"])}">Leggi nel sito →</a>'
+                f'<span>{escape(st["outlet"])}{tr}</span>{_link(st["link"], "originale", "orig")}</div>')
     if st.get("link_tr"):
         return (f'<div class="act">{_link(st["link_tr"], "Leggi in italiano →", "go")}'
                 f'<span>{escape(st["outlet"])} · tradotto {escape(from_lang(st.get("lang", "")))}</span>'
@@ -303,8 +313,8 @@ def _sources(st: dict) -> str:
         tip = _orig_tip(a, "title", "title_orig")
         t = f' title="{escape(tip)}"' if tip else ""
         tr = " · <em>trad.</em>" if a.get("link_tr") else ""
-        items.append(f'<li><b>{escape(a["outlet"])}</b>{lg}{pw} — <a href="{escape(_href(a))}" target="_blank" '
-                     f'rel="noopener"{t}>{escape(a["title"])}</a>{tr}</li>')
+        items.append(f'<li><b>{escape(a["outlet"])}</b>{lg}{pw} — <a href="{escape(_href(a))}"{_target(a)}'
+                     f'{t}>{escape(a["title"])}</a>{tr}</li>')
     return f'<details class="src"><summary>Fonti ({len(items)})</summary><ul>{"".join(items)}</ul></details>'
 
 
@@ -558,14 +568,158 @@ def render_atom(digests: list[dict], cfg: Config) -> str:
     )
 
 
-def render_site(digests: list[dict], cfg: Config) -> Path:
+# --- pagina articolo ---------------------------------------------------------------------
+ART_CSS = """
+.art{max-width:780px;margin:0 auto;padding:30px 0 40px}
+.art .kicker{text-transform:uppercase;letter-spacing:.06em;font-weight:600;font-size:12.5px}
+.art h1{font:500 44px/1.08 var(--serif);letter-spacing:-.015em;margin:4px 0 14px}
+.art .catenaccio{font:400 19px/1.5 var(--sans);color:var(--ink2);margin:0 0 18px}
+.art .byline{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font:400 13px/1.4 var(--sans);color:var(--muted);
+  padding:12px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-bottom:22px}
+.art .byline b{color:var(--ink);font-weight:600}
+.art .byline a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.art .lead-img{margin:0 0 6px;aspect-ratio:16/9;background:var(--img);overflow:hidden}
+.art .lead-img img{width:100%;height:100%;object-fit:cover;display:block}
+.art .caption{font:400 12.5px/1.4 var(--sans);color:var(--muted);margin:0 0 26px}
+.art .body p{font:400 19px/1.68 var(--serif);margin:0 0 4px}
+.art .body h2{font:600 22px/1.3 var(--serif);margin:30px 0 10px}
+.art .para{margin:0 0 18px}
+.art .ot{font:600 11px/1 var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--red);background:none;border:0;
+  padding:4px 0;cursor:pointer;opacity:.75}
+.art .ot:hover{opacity:1}
+.art .orig{font:italic 400 16.5px/1.6 var(--serif);color:var(--muted);border-left:2px solid var(--rule);padding:2px 0 2px 14px;
+  margin:6px 0 0}
+.art .note{font:400 13px/1.55 var(--sans);color:var(--muted);border-top:1px solid var(--strong);margin-top:34px;padding-top:14px}
+.art .note a{color:var(--ink);text-decoration:underline}
+.art .also{margin-top:22px}
+.art .also h3{font:700 13px/1 var(--sans);text-transform:uppercase;letter-spacing:.05em;margin:0 0 10px}
+.art .also ul{padding-left:18px}
+.art .also li{font:400 15px/1.45 var(--serif);margin:0 0 6px}
+@media (max-width:720px){.art h1{font-size:31px}.art .body p{font-size:18px}.art .catenaccio{font-size:17px}}
+"""
+
+TOGGLE_JS = """<script>document.addEventListener('click',function(e){var b=e.target.closest('.ot');if(!b)return;
+var o=b.parentNode.querySelector('.orig');o.hidden=!o.hidden;b.textContent=o.hidden?'originale':'nascondi originale';});
+if(location.hash){var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();}</script>"""
+
+
+def _translated_link_safe(url: str, lang: str, tgt: str) -> str:
+    from .translate import translated_link
+    return "" if "news.google.com" in url else translated_link(url, lang, tgt)
+
+
+def render_article_page(st: dict, d: dict, view: dict, cfg: Config) -> str:
+    """Pagina articolo in stile quotidiano: occhiello, titolo, catenaccio, firma, foto, testo.
+    Ogni paragrafo tradotto ha il pulsante "originale" che mostra il testo nella lingua di partenza."""
+    from .translate import lang_name
+
+    ctx = _Ctx(d)
+    prefix = "../"
+    lang = st.get("lang") or ""
+    translated = bool(view.get("blocks_tr")) and lang not in ("", cfg.settings.display_language)
+    when = ctx.time(st["last_published"])
+    tr_link = st.get("link_tr") or (_translated_link_safe(st["link"], lang, cfg.settings.display_language)
+                                    if translated else "")
+    byline = [f'<span><b>{escape(st["outlet"])}</b></span>', f'<span>{escape(when)}</span>']
+    if translated:
+        byline.append(f'<span>Tradotto automaticamente {escape(from_lang(lang))}</span>')
+    byline.append(_link(st["link"], f'Originale ({escape(lang_name(lang))}) ↗' if lang else "Originale ↗"))
+    if tr_link:
+        byline.append(_link(tr_link, "Traduzione Google ↗"))
+
+    image = view.get("image") or st.get("image")
+    fig = (f'<div class="lead-img"><img src="{escape(image)}" alt="" referrerpolicy="no-referrer" '
+           f'onerror="this.parentNode.remove()"></div><p class="caption">Foto: {escape(st["outlet"])}</p>'
+           if image and cfg.settings.show_images else "")
+
+    body = []
+    tr_blocks = view.get("blocks_tr") or []
+    for i, (kind, text) in enumerate(view["blocks"]):
+        shown = tr_blocks[i] if translated and i < len(tr_blocks) and tr_blocks[i] else text
+        if kind == "h":
+            body.append(f"<h2>{escape(shown)}</h2>")
+        elif translated and shown != text:
+            body.append(f'<div class="para"><p>{escape(shown)}</p><button class="ot" type="button">originale</button>'
+                        f'<p class="orig" lang="{escape(lang)}" hidden>{escape(text)}</p></div>')
+        else:
+            body.append(f'<div class="para"><p>{escape(shown)}</p></div>')
+
+    others = [a for a in st["articles"] if a["link"] != st["link"]]
+    also = ""
+    if others:
+        lis = "".join(f'<li><b>{escape(a["outlet"])}</b>{" €" if a.get("paywall") else ""} — '
+                      f'{_link(a.get("link_tr") or a["link"], escape(a["title"]))}</li>' for a in others[:12])
+        n = len(others)
+        also = (f'<div class="also"><h3>La stessa storia su {"un’altra fonte" if n == 1 else f"altre {n} fonti"}'
+                f'</h3><ul>{lis}</ul></div>')
+
+    note = (f'<div class="note">Fonte: <b>{escape(st["outlet"])}</b>'
+            f'{", in " + escape(lang_name(lang)) if lang else ""} — {_link(st["link"], "articolo originale")}. '
+            + ("Testo estratto dalla pagina originale e tradotto automaticamente: può contenere errori; per i passaggi "
+               "importanti usa “originale” sotto ogni paragrafo. " if translated else
+               "Testo estratto dalla pagina originale. ")
+            + "Copia privata per uso personale.</div>")
+
+    head_nav = ('<nav class="sections"><a href="../index.html">← Oggi</a>'
+                f'<a href="../index.html#{escape(st.get("_sid", ""))}">{escape(st.get("_section", ""))}</a></nav>')
+    main = (f'<article class="art"><span class="kicker">{escape(st.get("_section", ""))}</span>'
+            f'<h1>{escape(st["headline"])}</h1>'
+            + (f'<p class="catenaccio">{escape(st["summary"])}</p>' if st.get("summary") else "")
+            + f'<div class="byline">{"".join(byline)}</div>{fig}<div class="body">{"".join(body)}</div>{note}{also}'
+            + '</article>')
+    html_ = _page(f'{st["headline"]} — {cfg.settings.site_title}',
+                  _masthead(cfg, None, prefix, head_nav) + f'<main class="wrap">{main}</main>' + TOGGLE_JS,
+                  f"{prefix}feed.xml", prefix)
+    return html_.replace("</style>", ART_CSS + "</style>", 1)
+
+
+def _annotate(d: dict, pages: dict, prefix: str) -> None:
+    """Collega le storie che hanno una pagina articolo interna (solo storie leggibili con testo estratto)."""
+    from .fulltext import page_id
+
+    for sec in d["sections"]:
+        for st in sec["stories"]:
+            st.pop("_page", None)
+            for a in st["articles"]:
+                a.pop("_page", None)
+            if st.get("readable", True) and page_id(st["link"]) in pages:
+                st["_page"] = f'{prefix}a/{page_id(st["link"])}.html'
+                for a in st["articles"]:
+                    if a["link"] == st["link"]:
+                        a["_page"] = st["_page"]
+
+
+def render_site(digests: list[dict], cfg: Config, pages: dict | None = None, locker=None) -> Path:
+    """pages: {id: {"blocks": [...], "blocks_tr": [...], "image": ...}}.
+    Le pagine articolo (testo completo) si generano SOLO se il sito è protetto da password (locker)."""
+    from .fulltext import page_id
+
+    pages = (pages or {}) if locker is not None else {}
+    lock = locker.lock if locker is not None else (lambda h: h)
     out = cfg.site_dir
+    if out.exists():
+        shutil.rmtree(out)
     (out / "archive").mkdir(parents=True, exist_ok=True)
     shutil.copytree(STATIC / "fonts", out / "fonts", dirs_exist_ok=True)
     if digests:
-        (out / "index.html").write_text(render_digest_page(digests[0], cfg), encoding="utf-8")
+        _annotate(digests[0], pages, "")
+        (out / "index.html").write_text(lock(render_digest_page(digests[0], cfg)), encoding="utf-8")
+    written: set[str] = set()
     for d in digests:
-        (out / "archive" / f"{d['date']}.html").write_text(render_digest_page(d, cfg, prefix="../"), encoding="utf-8")
-    (out / "archive" / "index.html").write_text(render_archive_index(digests, cfg), encoding="utf-8")
+        _annotate(d, pages, "../")
+        (out / "archive" / f"{d['date']}.html").write_text(lock(render_digest_page(d, cfg, prefix="../")),
+                                                           encoding="utf-8")
+        layout(d)  # assegna _section/_sid usati dalla pagina articolo
+        for sec in d["sections"]:
+            for st in sec["stories"]:
+                pid = page_id(st["link"])
+                if st.get("_page") and pid not in written:
+                    (out / "a").mkdir(exist_ok=True)
+                    (out / "a" / f"{pid}.html").write_text(lock(render_article_page(st, d, pages[pid], cfg)),
+                                                           encoding="utf-8")
+                    written.add(pid)
+    (out / "archive" / "index.html").write_text(lock(render_archive_index(digests, cfg)), encoding="utf-8")
     (out / "feed.xml").write_text(render_atom(digests, cfg), encoding="utf-8")
+    if locker is not None:
+        (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
     return out
