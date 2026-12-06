@@ -1,0 +1,8 @@
+feedparser>=6.0
+requests>=2.31
+PyYAML>=6.0
+openpyxl>=3.1
+ctranslate2>=4.0,<5
+sentencepiece>=0.2,<0.3
+sacremoses>=0.0.53,<0.2
+tzdata; platform_system == "Windows"

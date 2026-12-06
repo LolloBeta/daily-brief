@@ -1,0 +1,334 @@
+# Daily Brief — digest giornaliero di politica internazionale ed economia
+
+Ogni giorno scarica le notizie da **212 feed RSS in 15 lingue** (elenco in `fonti.xlsx`), traduce i titoli in
+italiano, raggruppa gli articoli che parlano della stessa storia anche se sono in lingue diverse, li ordina per quante
+testate indipendenti la coprono, separa quelli **leggibili per intero** da quelli **a pagamento (solo titolo)** e pubblica:
+
+- una pagina impaginata come un quotidiano online (`site/index.html`), leggibile da telefono, chiara/scura automatica;
+- un archivio dei giorni precedenti (`site/archive/`);
+- un **feed Atom** (`site/feed.xml`) con un elemento al giorno, da aggiungere a un lettore RSS.
+
+Sezioni: **Politica internazionale**, **Economia e mercati** (ordinate per copertura), **Analisi e approfondimenti**,
+**Banche centrali e istituzioni**, **Dati e statistiche** (ordinate per orario).
+
+---
+
+## 1. Pubblicarlo su GitHub (consigliato)
+
+Risultato: un indirizzo fisso tipo `https://tuonome.github.io/daily-brief/`, aggiornato da solo alle 06:17 e alle
+17:17 (ora italiana invernale), senza tenere acceso il computer. Gratis. Serve un account GitHub; non serve git.
+
+**Passo 1. Crea il repository**
+1. Vai su <https://github.com/new>.
+2. *Repository name*: `daily-brief` (o quello che vuoi: finirà nell'indirizzo).
+3. Seleziona **Public**. GitHub Pages è gratuito solo per i repository pubblici; nota che anche `fonti.xlsx`
+   sarà visibile.
+4. Non spuntare nulla (né README, né .gitignore, né licenza). **Create repository**.
+
+**Passo 2. Carica i file**
+1. Nella pagina del repository vuoto clicca **uploading an existing file**.
+2. Apri la cartella `newsfeed` estratta dallo zip, seleziona **tutto il contenuto** (Ctrl+A: anche la cartella
+   `.github`) e trascinalo nella pagina. Devono finire nella radice del repository, non dentro una sottocartella
+   `newsfeed/`.
+3. In basso **Commit changes**.
+4. Controlla che esista il file `.github/workflows/daily-brief.yml` (clicca su `.github` → `workflows`).
+   Se manca (alcuni sistemi nascondono le cartelle che iniziano col punto): **Add file → Create new file**,
+   come nome scrivi `.github/workflows/daily-brief.yml`, incolla il contenuto del file dallo zip, **Commit changes**.
+
+**Passo 3. Attiva Pages e i permessi**
+1. **Settings → Pages** → *Build and deployment* → *Source*: **GitHub Actions**.
+2. **Settings → Actions → General** → *Workflow permissions*: **Read and write permissions** → **Save**.
+
+**Passo 4. Imposta l'indirizzo nel config**
+1. Apri `config.yaml` nel repository → icona matita (*Edit*).
+2. Riga `base_url`: metti `"https://TUONOME.github.io/daily-brief/"` (il tuo nome utente e il nome del repo).
+3. **Commit changes**.
+
+**Passo 5. Primo avvio**
+1. Scheda **Actions** → a sinistra **Daily brief** → **Run workflow** → **Run workflow**.
+2. Dopo 1-3 minuti il giro diventa verde. Clicca sul giro: nel riquadro *deploy* c'è il link al sito.
+3. Il sito è su `https://TUONOME.github.io/daily-brief/`, il feed su `…/feed.xml`.
+
+**Passo 6 (facoltativo). Traduzioni migliori con DeepL**
+Senza fare nulla, la traduzione usa un motore open source locale (Argos): gratis e senza limiti, qualità discreta.
+Per titoli e sommari tradotti meglio: crea un account su <https://www.deepl.com/pro-api> (piano *API Free*,
+500.000 caratteri al mese), copia la chiave (finisce con `:fx`), poi nel repository **Settings → Secrets and
+variables → Actions → New repository secret**, nome `DEEPL_API_KEY`, valore la chiave. Il programma usa DeepL solo
+per i testi mostrati in pagina e si ferma a `deepl_monthly_budget` (450.000) caratteri al mese, poi torna ad Argos.
+
+**Se qualcosa va storto**
+- Giro rosso sul passo *Archivia il digest* → permessi del passo 3.2 non salvati.
+- Giro rosso su *deploy* → Source di Pages non impostata su "GitHub Actions" (passo 3.1).
+- La pagina mostra in fondo "Fonti non raggiunte": sono feed che da GitHub non rispondono (URL cambiato, sito che
+  blocca i server). Correggili o toglili dal foglio (sezione 3). Il resto funziona comunque.
+- Gli orari pianificati di GitHub possono slittare di qualche minuto, a volte di più nelle ore di punta.
+- Il primo giro dura di più: scarica i modelli di traduzione (stima ~100 MB per lingua, 15 modelli). Dal secondo
+  giro sono nella cache. Nel log del passo *Scarica feed, traduci…* la riga `Traduzioni:` dice quanti testi sono
+  stati tradotti, quanti presi dalla cache e quali lingue non erano disponibili.
+
+Dove finiscono i dati: `data/news.db` (database degli articoli) vive nella cache di GitHub Actions;
+`archive/AAAA-MM-GG.json` (un file per giorno) viene salvato nel repository a ogni giro. Il commit quotidiano
+evita anche che GitHub disattivi i workflow pianificati dopo 60 giorni senza attività.
+
+---
+
+## 2. Usarlo sul tuo computer
+
+Serve Python ≥ 3.10.
+
+```bash
+cd newsfeed
+python -m venv .venv
+.venv\Scripts\activate            # Windows  (macOS/Linux: source .venv/bin/activate)
+pip install -r requirements.txt
+
+python -m newsfeed check          # stato di ogni feed: HTTP, n. articoli, età dell'ultimo articolo
+python -m newsfeed run            # scarica, raggruppa, genera il sito in site/
+```
+Poi apri `site/index.html` nel browser.
+
+| comando | cosa fa |
+|---|---|
+| `run` | `fetch` + `build` |
+| `fetch` | scarica i feed e salva gli articoli in `data/news.db` |
+| `build` | costruisce il digest e rigenera il sito |
+| `check` | diagnostica dei feed (exit code 1 se almeno un feed è rotto) |
+| `import-sources fonti.xlsx` | rigenera `sources.yaml` dal foglio Excel |
+| `check-translation` | scarica i modelli e traduce una frase di prova per ogni lingua delle fonti |
+
+---
+
+## 3. Le fonti: `fonti.xlsx` → `sources.yaml`
+
+Il foglio è la fonte di verità. Per aggiungere, togliere o correggere un feed:
+1. modifica `fonti.xlsx` (stesse colonne: Fonte, Sezione, Area, Focus, Accesso articoli, Lingua, URL feed RSS, Tipo…);
+2. `python -m newsfeed import-sources fonti.xlsx` → riscrive `sources.yaml`;
+3. `python -m newsfeed check`;
+4. su GitHub: carica `fonti.xlsx` e `sources.yaml` aggiornati (*Add file → Upload files*, sovrascrivono i vecchi).
+
+Come ogni riga viene assegnata (in quest'ordine):
+
+| condizione nel foglio | sezione | ruolo |
+|---|---|---|
+| Sezione contiene "modello" | saltata (è un esempio da personalizzare) | — |
+| Focus = Statistiche e dati | Dati e statistiche | normale |
+| Tipo = Istituzione | Banche centrali e istituzioni | normale |
+| Tipo = think tank, rivista, newsletter, blog, op-ed, centro di ricerca; o Focus = Demografia | Analisi e approfondimenti | normale |
+| Tipo = Aggregatore (Google News per argomento) | secondo l'Area | **aggregator** |
+| Area = Misto | — | **support** |
+| Area = Politica internazionale / Economia | Politica internazionale / Economia e mercati | normale |
+
+Esito sull'attuale foglio (213 righe): 80 politica internazionale (di cui 21 *support*), 45 economia,
+51 analisi, 25 istituzioni, 11 dati; 1 riga saltata (la ricerca Google News "modello").
+
+Accesso (colonna "Accesso articoli"): Gratis e "Gratis + extra a pagamento" → **leggibile** (142 feed);
+Paywall parziale (46), Paywall (22) e "Dipende dalla fonte" (2) → **solo titolo**. Il paywall parziale (NYT,
+Repubblica, El País…) a volte lascia leggere: è classificato "solo titolo" per prudenza, il link funziona comunque.
+
+**Ruoli**
+- **support** — feed generalisti (La Stampa, Il Fatto, Il Post "tutto", Axios, Japan Times…). Contano come
+  conferma: se una storia è già coperta da un feed di sezione, aggiungono una testata al conteggio; da soli **non
+  creano storie**. Così cronaca, sport e spettacolo restano fuori senza filtri a parole chiave.
+- **aggregator** — Google News per argomento: ogni articolo viene attribuito alla testata originale
+  (elemento `<source>` del feed), non a "Google News".
+- Tutti i feed `news.google.com` (Reuters, AP, think tank senza feed proprio): il suffisso " - Testata" del titolo
+  viene tolto prima del confronto; questi feed non hanno sommario né immagine.
+
+Peso nel punteggio: 1.0 per i feed normali, 0.7 per support e aggregator. Più feed della stessa testata
+(es. FT World/Markets/Global Economy) contano **una volta**.
+
+Lingue: inglese 137 feed, italiano 30, tedesco 10, russo 7, francese 6, cinese 4, spagnolo 4, polacco 3,
+giapponese 3, arabo 2, ucraino, persiano, ebraico, turco, portoghese 1 ciascuno. Per tenerne solo alcune:
+`languages: ["en", "it", "de"]` in `config.yaml`.
+
+---
+
+## 3bis. Traduzione e leggibilità
+
+**Titoli e sommari.** Tutti i titoli e i sommari mostrati sono in italiano (`display_language: it`). Passando il
+mouse su un titolo tradotto compare l'originale ("Originale in tedesco: …"). Nell'elenco "+ Fonti" ogni articolo
+ha la sigla della lingua (DE, RU, ZH…) e il simbolo € se è a pagamento.
+
+**Raggruppamento tra lingue.** Prima del raggruppamento ogni titolo non inglese viene tradotto in inglese (solo per
+uso interno): così "Waffenruhe-Gespräche…" (Tagesschau) e "Ceasefire talks…" (BBC) finiscono nella stessa storia e
+contano come due testate.
+
+**Leggibili e solo titolo.**
+- Una storia è *leggibile* se almeno una testata che la riporta è gratuita: il titolo e "Leggi in italiano →"
+  portano a quell'articolo (preferendo, a parità, quelli già in italiano, poi in inglese).
+- Altrimenti è *solo titolo*: finisce nel riquadro grigio "Solo titolo" in fondo alla sezione (o in "In breve"),
+  con testata, lingua e simbolo €. Le storie solo titolo il cui titolo **non dice la notizia** vengono scartate:
+  domande ("…?"), titoli teaser ("Why…", "How…", "Inside…", "Opinion:", "Live:", "Podcast"…) o con meno di 4
+  parole significative (`hide_teaser_titles: false` per tenerle).
+- Apertura, spalla e "Ultime ore" mostrano solo storie leggibili.
+
+**Articolo tradotto al clic.** Per gli articoli leggibili non in italiano, "Leggi in italiano →" apre la pagina
+originale tradotta al volo da Google Traduttore (`translate.google.com/translate?sl=<lingua>&tl=it&u=<url>`); accanto
+c'è sempre il nome della testata, la lingua di partenza ("tradotto dal tedesco", "dall'arabo"…) e il link "originale". È la traduzione automatica dell'intera
+pagina: fedele alla struttura e al contenuto dell'originale, ma con gli errori tipici della traduzione automatica (nomi
+propri, cifre, sfumature): per un passaggio che conta, verifica sull'originale.
+Perché non una traduzione fatta dal programma e salvata nel sito: il sito è pubblico, e ripubblicare il testo
+completo (anche tradotto) di articoli altrui violerebbe il diritto d'autore delle testate. Con il link la traduzione
+avviene solo quando la apri tu, e il testo resta sul sito della testata.
+Per leggere certe lingue senza traduzione: `keep_original_links_for: ["en"]`.
+
+**Motori.** *Argos* (predefinito): modelli open source eseguiti in locale con CTranslate2, gratis e senza limiti;
+le coppie esistono quasi solo da/verso l'inglese, quindi tedesco→italiano passa per l'inglese. *DeepL* (facoltativo,
+passo 6 della sezione 1): migliore, usato solo per i testi mostrati, entro il budget mensile. Ogni traduzione è salvata
+nel database: un titolo già visto non viene ritradotto.
+
+---
+
+## 3ter. Tempi e peso della pagina
+
+**Le immagini non pesano sullo scaricamento.** Il programma non scarica nessuna immagine: legge solo l'indirizzo che
+il feed stesso contiene. Le immagini le carica il tuo browser quando apri la pagina, direttamente dai siti delle
+testate, e solo quelle visibili (`loading="lazy"`).
+
+Peso della pagina (misurato sulla simulazione con 212 fonti; immagini stimate a ~80 KB l'una):
+
+| cosa | peso |
+|---|---|
+| HTML (compresso gzip da GitHub Pages) | ~12 KB (77 KB non compresso) |
+| font (solo la prima visita, poi in cache) | ~186 KB |
+| immagini nella prima schermata (~5) | ~400 KB |
+| tutte le immagini scorrendo la pagina (~15) | ~1,2 MB |
+
+Tempo di trasferimento (dati / banda; aggiungi ~0,2–0,5 s per aprire le connessioni ai siti delle immagini):
+
+| connessione | prima schermata (~0,6 MB) | pagina intera (~1,4 MB) | senza immagini (~0,2 MB) |
+|---|---|---|---|
+| fibra 100 Mbit/s | < 0,1 s | ~0,1 s | < 0,1 s |
+| ADSL 10 Mbit/s | ~0,5 s | ~1,1 s | ~0,2 s |
+| 4G buono 20 Mbit/s | ~0,25 s | ~0,6 s | < 0,1 s |
+| 4G debole / 3G 2 Mbit/s | ~2,4 s | ~5,6 s | ~0,8 s |
+
+Durata di un giro (stime, da verificare con i log del primo giro):
+
+| fase | su GitHub Actions | sul tuo computer |
+|---|---|---|
+| scaricare i 212 feed (~15–30 MB in tutto, 16 in parallelo) | 20–60 s: conta la lentezza dei server, non la banda | 30–90 s (fibra) · 1–2 min (4G) |
+| modelli di traduzione, **solo la prima volta** (~1,5 GB stimati) | 1–5 min | ~2 min (100 Mbit/s) · ~10 min (20 Mbit/s) · ~20 min (10 Mbit/s) |
+| tradurre i titoli (CPU, non dipende dalla connessione) | primo giro 1–3 min, poi 20–60 s (solo i titoli nuovi) | simile, dipende dal processore |
+| raggruppare e generare il sito | < 1 s (misurato) | < 1 s |
+
+---
+
+## 4. Come funziona
+
+### Raggruppamento in storie
+Ogni articolo diventa un insieme di token (titolo + prime 25 parole del sommario), dopo:
+- rimozione di stopword (inglese, italiano, tedesco, francese);
+- normalizzazioni: `Federal Reserve → fed`, `Beijing/Chinese → china`, `US/U.S./American → usa`, `UK/British → gbr`,
+  `EU/European → eunion`, `holds/unchanged/steady → hold`, `talks/negotiations → talk`… (`PHRASES` e `SYNONYMS`
+  in `newsfeed/cluster.py`). Le sigle maiuscole vengono riconosciute prima del minuscolo ("US" ≠ "us").
+
+Similarità: coseno tra vettori binari pesati IDF,
+
+$$\text{sim}(A,B)=\frac{\sum_{t\in A\cap B}\text{idf}(t)^2}{\sqrt{\sum_{t\in A}\text{idf}(t)^2\;\sum_{t\in B}\text{idf}(t)^2}},\qquad \text{idf}(t)=\ln\!\left(1+\frac{N}{\text{df}(t)}\right)$$
+
+calcolata sui soli titoli (se condividono ≥ 2 token) e su titolo+sommario; vale la maggiore. Sopra la soglia
+(`similarity_threshold`, 0.30) c'è un arco tra i due articoli. Poi:
+
+1. **Veti**: mai uniti due titoli che nominano banche centrali diverse ("Fed holds rates" / "ECB holds rates") o
+   paesi diversi senza nessuno in comune ("UK inflation falls" / "US inflation falls"; l'UE conta come paese).
+2. **Unione per similarità decrescente con controllo di coerenza**: due gruppi già formati si uniscono solo se i
+   loro centroidi hanno coseno ≥ `cluster_coherence` × soglia (0.6 × 0.30). Senza questo, con migliaia di
+   articoli, si formano catene A≈B≈C≈D con A e D estranei.
+3. **Sommari boilerplate** (lo stesso testo su ≥ 3 articoli della stessa fonte) ignorati.
+4. Le sezioni ordinate per orario (analisi, istituzioni, dati) sono raggruppate a parte e solo per titoli quasi
+   identici (soglia 0.6): un comunicato o un'analisi non viene assorbito da una storia di cronaca.
+
+**Qualità misurata** (test in `tests/test_pipeline.py`):
+
+| prova | risultato |
+|---|---|
+| 26 titoli etichettati a mano, senza sommario: 10 coppie "stessa storia" e distrattori con parole in comune | precisione 1.00 (8/8 coppie unite corrette), recall 0.80 (8/10) |
+| 3.000-4.500 testi casuali con vocabolario a distribuzione di Zipf (stress test per le catene) | gruppo più grande: 3 articoli (552 senza il controllo di coerenza) |
+| 9 titoli diversi sulla stessa decisione della Fed + 3 distrattori | ≥ 6 uniti, nessun intruso |
+| 175 feed simulati, ~900 articoli | intero giro (raggruppamento + sito) in < 1 s; lo scaricamento dipende dalla rete |
+
+Precisione = quota delle coppie unite che sono davvero la stessa storia; recall = quota delle coppie vere che
+vengono unite. Sono campioni piccoli: indicano l'ordine di grandezza. Gli errori restano visibili: ogni storia ha
+"+ Fonti (N)" con i titoli originali di tutte le testate.
+
+### Ordinamento
+Sezioni "per copertura":
+
+$$\text{score} = \Big(\sum_{\text{testate distinte}} w_{\text{testata}}\Big)\cdot 0.5^{\,h/12}$$
+
+con *h* = ore dall'articolo più recente della storia. Esempi con pesi 1:
+
+| storia | calcolo | score |
+|---|---|---|
+| 5 testate, ultimo articolo 6 h fa | 5 × 0.5^0.5 | 3.54 |
+| 2 testate, 2 h fa | 2 × 0.5^(1/6) | 1.78 |
+| 1 testata, 1 h fa | 1 × 0.5^(1/12) | 0.94 |
+| 2 testate, 20 h fa | 2 × 0.5^(5/3) | 0.63 |
+
+Ogni storia va nella sezione con più peso tra i suoi articoli (i feed *support* non votano); a parità vince la
+`priority` più alta. Sezioni "per orario": le più recenti, ognuna con la sua finestra (`window_hours`: analisi 72 h,
+istituzioni e dati 48 h, notizie 30 h).
+
+### Impaginazione
+- masthead centrato (nome, data, statistiche del giro, menu delle sezioni in maiuscoletto);
+- **prima pagina**: apertura con immagine grande, due storie di spalla, colonna "In breve" (6 storie) e ultime
+  notizie della `sidebar_section` (istituzioni);
+- **Ultime ore**: le 4 storie più recenti non ancora in pagina;
+- sezioni per copertura: 4 schede con immagine + elenco a due colonne; sezioni per orario: cronologia.
+
+Ogni storia compare una sola volta. Font incluse (Source Serif 4, Libre Franklin; SIL Open Font License, in
+`newsfeed/static/fonts/`). Immagini: quelle fornite dai feed, caricate dal sito della testata; se mancano o non si
+caricano la scheda passa al solo testo (`show_images: false` le disattiva). Colori: variabili CSS in
+`newsfeed/render.py` (`--red`, `--ink`, `--paper`…).
+
+---
+
+## 5. Parametri (`config.yaml`)
+
+`window_hours` (30), `half_life_hours` (12), `similarity_threshold` (0.30: alzala se vedi storie diverse unite,
+abbassala se vedi doppioni), `cluster_coherence` (0.6), `max_stories_per_section` (15), `languages`,
+`exclude_keywords` (es. `["calcio", "serie a"]`), `sidebar_section`, `show_images`, `base_url`.
+Per sezione: `rank` (coverage/recency), `priority`, `window_hours`, `max_stories`.
+
+## Struttura
+
+```
+config.yaml                  parametri e sezioni
+fonti.xlsx                   elenco delle fonti (modificabile)
+sources.yaml                 generato da fonti.xlsx con import-sources
+newsfeed/
+  fetch.py                   download parallelo, parsing, Google News, immagini
+  store.py                   database SQLite
+  cluster.py                 tokenizzazione, similarità, raggruppamento, ranking
+  digest.py                  digest giornaliero → archive/AAAA-MM-GG.json
+  render.py                  sito HTML + feed Atom
+  importer.py                foglio Excel → sources.yaml
+  translate.py               traduzione (Argos locale, DeepL facoltativo), cache, link Google Traduttore
+  vendor/apply_bpe.py        tokenizzatore BPE per alcuni modelli Argos (licenza MIT)
+  static/fonts/              font incluse e licenze
+.github/workflows/           esecuzione pianificata + GitHub Pages
+tests/test_pipeline.py       26 test (pytest)
+```
+
+Test: `pip install pytest && python -m pytest -q`.
+
+## Limiti noti
+
+- **Traduzione non ancora provata con i modelli veri**: i modelli si scaricano da argos-net.com, che non era
+  raggiungibile dall'ambiente in cui è stato scritto il codice. Il codice ripete passo per passo quello della libreria
+  argostranslate ed è testato con un motore finto; la prova vera è il primo giro (o `python -m newsfeed
+  check-translation`). Se una lingua non si traduce, i suoi titoli restano in originale e il resto funziona.
+- La qualità di Argos è discreta per tedesco, francese, spagnolo, russo; più debole per giapponese, cinese, arabo,
+  persiano ed ebraico, e il passaggio per l'inglese verso l'italiano perde qualche sfumatura. DeepL è nettamente meglio.
+- Il proxy di Google Traduttore non è un servizio garantito: alcuni siti (paywall, banner dei cookie, protezioni
+  anti-bot) non si aprono tradotti. C'è sempre il link "originale".
+- I feed "Feed di terzi" (RSSHub, AnyFeeder, wor.jp per Caixin, Quotidiano del Popolo, Nikkei) non sono ufficiali e
+  possono smettere di funzionare.
+
+- Gli URL dei feed vengono dal foglio: la colonna *Verifica* dice come sono stati controllati. Quelli
+  "Pattern documentato" (Google News) e "Feeder.co" non sono stati scaricati direttamente: il primo `check`
+  dirà quali rispondono davvero.
+- Google News può limitare le richieste dai server di GitHub; in quel caso quei feed compaiono tra le fonti non
+  raggiunte.
+- Paywall: FT, Economist, WSJ, Bloomberg danno titolo e sommario; l'articolo richiede l'abbonamento.

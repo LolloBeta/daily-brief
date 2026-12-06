@@ -1,0 +1,439 @@
+# Generato da `python -m newsfeed import-sources fonti.xlsx` — non modificare a mano:
+# aggiorna il foglio Excel e rilancia l'import. Per escludere una fonte toglila dal foglio
+# (oppure aggiungi `enabled: false` alla sua riga qui, ma il prossimo import lo sovrascrive).
+# 212 fonti. Commento sopra ogni fonte: tipo · verifica · note dal foglio.
+sources:
+
+  # ===== geopolitica (80) =====
+  # Agenzia di stampa · Fetch diretto
+  - {name: "ANSA — Mondo", outlet: "ANSA", section: geopolitica, lang: "it", access: free, url: "https://www.ansa.it/sito/notizie/mondo/mondo_rss.xml"}
+  # Agenzia di stampa · Feeder.co attivo
+  - {name: "ANSA — Europa", outlet: "ANSA", section: geopolitica, lang: "it", access: free, url: "https://www.ansa.it/europa/notizie/rss.xml"}
+  # Agenzia di stampa · Feeder.co attivo · Notizie italiane in inglese
+  - {name: "ANSA — English", outlet: "ANSA", section: geopolitica, role: support, lang: "en", access: free, weight: 0.7, url: "https://www.ansa.it/english/english_rss.xml"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Il Sole 24 Ore — Mondo", outlet: "Il Sole 24 Ore", section: geopolitica, lang: "it", access: partial, url: "https://www.ilsole24ore.com/rss/mondo.xml"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "la Repubblica — Esteri", outlet: "la Repubblica", section: geopolitica, lang: "it", access: partial, url: "https://www.repubblica.it/rss/esteri/rss2.0.xml"}
+  # Testata online · Feeder.co attivo
+  - {name: "Il Post — Mondo", outlet: "Il Post", section: geopolitica, lang: "it", access: free, url: "https://www.ilpost.it/mondo/feed/"}
+  # Testata online · Feeder.co attivo · Nessun feed Economia dedicato trovato
+  - {name: "Il Post — Tutto", outlet: "Il Post", section: geopolitica, role: support, lang: "it", access: free, weight: 0.7, url: "https://www.ilpost.it/feed"}
+  # Servizio pubblico · Feeder.co attivo
+  - {name: "Rai News", outlet: "Rai News", section: geopolitica, lang: "it", access: free, url: "https://www.rainews.it/rss/esteri"}
+  # Settimanale · Fetch diretto · Traduzioni dalla stampa estera
+  - {name: "Internazionale", outlet: "Internazionale", section: geopolitica, role: support, lang: "it", access: partial, weight: 0.7, url: "https://www.internazionale.it/sitemaps/rss.xml"}
+  # Testata online · Fetch diretto · Geopolitica, difesa, energia
+  - {name: "Formiche", outlet: "Formiche", section: geopolitica, role: support, lang: "it", access: free, weight: 0.7, url: "https://formiche.net/feed/"}
+  # Testata online · Feeder.co attivo · Economia, energia, industria
+  - {name: "Startmag", outlet: "Startmag", section: geopolitica, role: support, lang: "it", access: free, weight: 0.7, url: "https://www.startmag.it/feed/"}
+  # Quotidiano · Feeder.co attivo · Unico feed attivo trovato, ~110 post/giorno, nessuna sezione
+  - {name: "La Stampa", outlet: "La Stampa", section: geopolitica, role: support, lang: "it", access: partial, weight: 0.7, url: "https://www.lastampa.it/rss/copertina.xml"}
+  # Quotidiano · Feeder.co attivo · Nessun feed di sezione
+  - {name: "Il Fatto Quotidiano", outlet: "Il Fatto Quotidiano", section: geopolitica, role: support, lang: "it", access: partial, weight: 0.7, url: "https://www.ilfattoquotidiano.it/feed/"}
+  # Broadcaster · Feeder.co attivo · Feed regionali: sostituisci world con world/europe, world/asia, world/middle_east, world/africa
+  - {name: "BBC News — World", outlet: "BBC News", section: geopolitica, lang: "en", access: free, url: "https://feeds.bbci.co.uk/news/world/rss.xml"}
+  # Quotidiano · Feeder.co attivo · Articoli completi nel feed
+  - {name: "The Guardian — World", outlet: "The Guardian", section: geopolitica, lang: "en", access: free, url: "https://www.theguardian.com/world/rss"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "The Guardian — Europe news", outlet: "The Guardian", section: geopolitica, lang: "en", access: free, url: "https://www.theguardian.com/world/europe-news/rss"}
+  # Broadcaster · Fetch diretto
+  - {name: "Al Jazeera", outlet: "Al Jazeera", section: geopolitica, lang: "en", access: free, url: "https://www.aljazeera.com/xml/rss/all.xml"}
+  # Broadcaster · Feeder.co attivo · Nessun feed Business dedicato trovato
+  - {name: "Deutsche Welle — World", outlet: "Deutsche Welle", section: geopolitica, lang: "en", access: free, url: "https://rss.dw.com/xml/rss-en-world"}
+  # Broadcaster · Feeder.co attivo
+  - {name: "Deutsche Welle — Europe", outlet: "Deutsche Welle", section: geopolitica, lang: "en", access: free, url: "https://rss.dw.com/rdf/rss-en-eu"}
+  # Broadcaster · Feeder.co attivo
+  - {name: "Deutsche Welle — Nachrichten", outlet: "Deutsche Welle", section: geopolitica, role: support, lang: "de", access: free, weight: 0.7, url: "https://rss.dw.com/xml/rss-de-news"}
+  # Broadcaster · Feeder.co attivo · Il feed principale /en/rss non risponde
+  - {name: "France 24 — Europe", outlet: "France 24", section: geopolitica, lang: "en", access: free, url: "https://www.france24.com/en/europe/rss"}
+  # Broadcaster · Feeder.co attivo
+  - {name: "Euronews — News", outlet: "Euronews", section: geopolitica, lang: "en", access: free, url: "https://www.euronews.com/rss?format=mrss&level=theme&name=news"}
+  # Testata online · Feeder.co attivo
+  - {name: "Politico Europe — Foreign Affairs", outlet: "Politico Europe", section: geopolitica, lang: "en", access: free, url: "https://www.politico.eu/section/foreign-affairs/feed/"}
+  # Testata online · Feeder.co attivo
+  - {name: "Politico Europe — Tutto", outlet: "Politico Europe", section: geopolitica, role: support, lang: "en", access: free, weight: 0.7, url: "https://www.politico.eu/feed/"}
+  # Broadcaster · Feeder.co attivo
+  - {name: "CNBC — World", outlet: "CNBC", section: geopolitica, role: support, lang: "en", access: free, weight: 0.7, url: "https://www.cnbc.com/id/100727362/device/rss/rss.html"}
+  # Broadcaster · Feeder.co attivo
+  - {name: "CNBC — Europe News", outlet: "CNBC", section: geopolitica, role: support, lang: "en", access: free, weight: 0.7, url: "https://www.cnbc.com/id/19794221/device/rss/rss.html"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Le Monde — English edition", outlet: "Le Monde", section: geopolitica, role: support, lang: "en", access: partial, weight: 0.7, url: "https://www.lemonde.fr/en/rss/une.xml"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Le Monde — International", outlet: "Le Monde", section: geopolitica, lang: "fr", access: partial, url: "https://www.lemonde.fr/international/rss_full.xml"}
+  # Settimanale / online · Feeder.co attivo
+  - {name: "Der Spiegel — Ausland", outlet: "Der Spiegel", section: geopolitica, lang: "de", access: partial, url: "https://www.spiegel.de/ausland/index.rss"}
+  # Settimanale / online · Feeder.co attivo · Aggiornato di rado: ultimo post 13 giorni prima dello snapshot
+  - {name: "Der Spiegel — International", outlet: "Der Spiegel", section: geopolitica, lang: "en", access: partial, url: "https://www.spiegel.de/international/index.rss"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "South China Morning Post — World", outlet: "South China Morning Post", section: geopolitica, lang: "en", access: partial, url: "https://www.scmp.com/rss/5/feed/"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "South China Morning Post — Diplomacy & Defence", outlet: "South China Morning Post", section: geopolitica, lang: "en", access: partial, url: "https://www.scmp.com/rss/318199/feed"}
+  # Quotidiano · Feeder.co attivo · Feed gratis, articoli a pagamento
+  - {name: "Financial Times — World", outlet: "Financial Times", section: geopolitica, lang: "en", access: paywall, url: "https://www.ft.com/world?format=rss"}
+  # Settimanale · Feeder.co attivo
+  - {name: "The Economist — International", outlet: "The Economist", section: geopolitica, lang: "en", access: paywall, url: "https://www.economist.com/international/rss.xml"}
+  # Settimanale · Feeder.co attivo · Riepilogo settimanale
+  - {name: "The Economist — The world this week", outlet: "The Economist", section: geopolitica, role: support, lang: "en", access: paywall, weight: 0.7, url: "https://www.economist.com/the-world-this-week/rss.xml"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Wall Street Journal — World News", outlet: "Wall Street Journal", section: geopolitica, lang: "en", access: paywall, url: "https://feeds.content.dowjones.io/public/rss/RSSWorldNews"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "New York Times — World", outlet: "New York Times", section: geopolitica, lang: "en", access: partial, url: "https://rss.nytimes.com/services/xml/rss/nyt/World.xml"}
+  # Agenzia / media · Feeder.co attivo · Il vecchio /politics/feeds/site.xml si è fermato a luglio 2026
+  - {name: "Bloomberg — Politics", outlet: "Bloomberg", section: geopolitica, lang: "en", access: paywall, url: "https://www.bloomberg.com/feeds/politics/news.rss"}
+  # Agenzia di stampa · Pattern documentato · Reuters ha chiuso i propri feed RSS a giugno 2020. Solo titolo e link
+  - {name: "Reuters (via Google News) — World", outlet: "Reuters", section: geopolitica, lang: "en", access: partial, url: "https://news.google.com/rss/search?q=when:24h+site:reuters.com/world&hl=en-US&gl=US&ceid=US:en"}
+  # Agenzia di stampa · Pattern documentato · AP non offre un feed RSS ufficiale
+  - {name: "Associated Press (via Google News)", outlet: "Associated Press", section: geopolitica, role: support, lang: "en", access: free, weight: 0.7, url: "https://news.google.com/rss/search?q=when:24h+site:apnews.com&hl=en-US&gl=US&ceid=US:en"}
+  # Aggregatore · Pattern documentato
+  - {name: "Google News — Mondo (edizione IT)", outlet: "Google News", section: geopolitica, role: aggregator, lang: "it", access: unknown, weight: 0.7, url: "https://news.google.com/rss/headlines/section/topic/WORLD?hl=it&gl=IT&ceid=IT:it"}
+  # Testata online · Feeder.co attivo · Politica e legislazione UE
+  - {name: "Euractiv", outlet: "Euractiv", section: geopolitica, role: support, lang: "en", access: free, weight: 0.7, url: "https://www.euractiv.com/feed/"}
+  # Testata online · Feeder.co attivo · Caucaso e Asia centrale
+  - {name: "Eurasianet", outlet: "Eurasianet", section: geopolitica, lang: "en", access: free, url: "https://eurasianet.org/rss"}
+  # Testata online · Feeder.co attivo · ~23 post al giorno
+  - {name: "Kyiv Independent", outlet: "Kyiv Independent", section: geopolitica, lang: "en", access: free, url: "https://kyivindependent.com/news-archive/rss/"}
+  # Testata online · Feeder.co attivo · Testata russa indipendente; il feed in russo (rss/all) è più frequente
+  - {name: "Meduza — English", outlet: "Meduza", section: geopolitica, lang: "en", access: free, url: "https://meduza.io/rss/en/all"}
+  # Testata online · Feeder.co attivo
+  - {name: "The Moscow Times", outlet: "The Moscow Times", section: geopolitica, lang: "en", access: free, url: "https://www.themoscowtimes.com/rss/news"}
+  # Testata online · Feeder.co attivo · Medio Oriente
+  - {name: "Al-Monitor", outlet: "Al-Monitor", section: geopolitica, lang: "en", access: partial, url: "https://www.al-monitor.com/rss"}
+  # Testata online · Feeder.co attivo · Medio Oriente
+  - {name: "Middle East Eye", outlet: "Middle East Eye", section: geopolitica, lang: "en", access: free, url: "https://www.middleeasteye.net/rss"}
+  # Testata online · Feeder.co attivo
+  - {name: "Notizie Geopolitiche", outlet: "Notizie Geopolitiche", section: geopolitica, lang: "it", access: free, url: "https://www.notiziegeopolitiche.net/feed/"}
+  # Testata online · Feeder.co attivo
+  - {name: "Geopolitica.info", outlet: "Geopolitica.info", section: geopolitica, lang: "it", access: free, url: "https://geopolitica.info/feed/"}
+  # Testata online · Feeder.co attivo · Difesa e sicurezza, ~4 post al giorno
+  - {name: "Analisi Difesa", outlet: "Analisi Difesa", section: geopolitica, lang: "it", access: free, url: "https://www.analisidifesa.it/feed/"}
+  # Testata online · Feeder.co attivo
+  - {name: "InsideOver", outlet: "InsideOver", section: geopolitica, lang: "it", access: free, url: "https://it.insideover.com/feed"}
+  # Testata online · Feeder.co attivo · Balcani ed Europa centro-orientale, ~6 post al giorno
+  - {name: "Balkan Insight (BIRN)", outlet: "Balkan Insight (BIRN)", section: geopolitica, lang: "en", access: free, url: "https://balkaninsight.com/feed/"}
+  # Testata online · Feeder.co attivo · ~2 post al giorno
+  - {name: "Notes from Poland", outlet: "Notes from Poland", section: geopolitica, lang: "en", access: free, url: "https://notesfrompoland.com/feed/"}
+  # Broadcaster · Pattern documentato · L'URL del feed nativo su Feeder risulta illeggibile
+  - {name: "RFE/RL (via Google News)", outlet: "RFE/RL", section: geopolitica, lang: "en", access: free, url: "https://news.google.com/rss/search?q=site:rferl.org&hl=en-US&gl=US&ceid=US:en"}
+  # Testata online · Feeder.co attivo · Società cinese, ~10 post a settimana
+  - {name: "Sixth Tone", outlet: "Sixth Tone", section: geopolitica, role: support, lang: "en", access: free, weight: 0.7, url: "https://api.sixthtone.com/cont/output/rssApi"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "South China Morning Post — China", outlet: "South China Morning Post", section: geopolitica, lang: "en", access: partial, url: "https://www.scmp.com/rss/4/feed"}
+  # Testata online · Feeder.co attivo · Istituzioni UE
+  - {name: "EUobserver", outlet: "EUobserver", section: geopolitica, lang: "en", access: partial, url: "https://euobserver.com/rss"}
+  # Testata online · Feeder.co attivo · Politica ed economia USA in formato breve
+  - {name: "Axios", outlet: "Axios", section: geopolitica, role: support, lang: "en", access: free, weight: 0.7, url: "https://www.axios.com/feeds/feed.rss"}
+  # Quotidiano · Feeder.co attivo · Molto frequente
+  - {name: "The Times of Israel", outlet: "The Times of Israel", section: geopolitica, lang: "en", access: free, url: "https://www.timesofisrael.com/feed/"}
+  # Quotidiano · Feeder.co attivo · Punto di vista indiano
+  - {name: "The Hindu — International", outlet: "The Hindu", section: geopolitica, lang: "en", access: partial, url: "https://www.thehindu.com/news/international/feeder/default.rss"}
+  # Quotidiano · Feeder.co attivo · ~41 post al giorno: conviene filtrarlo
+  - {name: "The Japan Times", outlet: "The Japan Times", section: geopolitica, role: support, lang: "en", access: partial, weight: 0.7, url: "https://www.japantimes.co.jp/feed"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Kommersant (Коммерсантъ) — Notizie", outlet: "Kommersant (Коммерсантъ)", section: geopolitica, role: support, lang: "ru", access: free, weight: 0.7, url: "https://www.kommersant.ru/rss/news.xml"}
+  # Testata online · Feeder.co attivo · Redazione russa in esilio
+  - {name: "Novaya Gazeta Europe", outlet: "Novaya Gazeta Europe", section: geopolitica, lang: "ru", access: free, url: "https://novayagazeta.eu/feed/rss"}
+  # Testata online · Feeder.co attivo · Più frequente della versione inglese
+  - {name: "Meduza — Tutto (russo)", outlet: "Meduza", section: geopolitica, lang: "ru", access: free, url: "https://meduza.io/rss/all"}
+  # Testata online · Feeder.co attivo · Anche in inglese: https://www.pravda.com.ua/eng/rss/view_news/
+  - {name: "Ukrainska Pravda (Українська правда)", outlet: "Ukrainska Pravda (Українська правда)", section: geopolitica, lang: "uk", access: free, url: "https://www.pravda.com.ua/rss/"}
+  # Quotidiano · Feeder.co attivo · Nessun feed di sezione
+  - {name: "Rzeczpospolita", outlet: "Rzeczpospolita", section: geopolitica, role: support, lang: "pl", access: partial, weight: 0.7, url: "https://www.rp.pl/rss_main"}
+  # Quotidiano · Feed di terzi (attivo su Feeder.co) · Organo ufficiale del Partito comunista cinese. Generato da AnyFeeder, non ufficiale
+  - {name: "Quotidiano del Popolo (人民日报)", outlet: "Quotidiano del Popolo (人民日报)", section: geopolitica, lang: "zh", access: free, url: "https://plink.anyfeeder.com/people-daily"}
+  # Agenzia di stampa · Pattern documentato · Agenzia di stampa statale cinese
+  - {name: "Xinhua (新华社) (via Google News)", outlet: "Xinhua (新华社)", section: geopolitica, lang: "zh", access: free, url: "https://news.google.com/rss/search?q=site:news.cn&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"}
+  # Quotidiano · Feed di terzi (attivo su Feeder.co) · Generato da wor.jp, non ufficiale
+  - {name: "Nikkei (日経) — Internazionale e Asia", outlet: "Nikkei (日経)", section: geopolitica, lang: "ja", access: paywall, url: "https://assets.wor.jp/rss/rdf/nikkei/international.rdf"}
+  # Broadcaster · Feeder.co attivo · Edizione araba, diversa da quella inglese
+  - {name: "Al Jazeera (الجزيرة نت)", outlet: "Al Jazeera (الجزيرة نت)", section: geopolitica, lang: "ar", access: free, url: "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"}
+  # Quotidiano · Feeder.co attivo · Quotidiano panarabo di proprietà saudita; ~211 post al giorno
+  - {name: "Asharq Al-Awsat (الشرق الأوسط)", outlet: "Asharq Al-Awsat (الشرق الأوسط)", section: geopolitica, lang: "ar", access: free, url: "https://aawsat.com/feed"}
+  # Broadcaster · Feeder.co attivo · Emittente di opposizione con sede a Londra. In inglese: https://www.iranintl.com/en/feed
+  - {name: "Iran International (ایران اینترنشنال)", outlet: "Iran International (ایران اینترنشنال)", section: geopolitica, lang: "fa", access: free, url: "https://www.iranintl.com/feed"}
+  # Quotidiano · Feeder.co attivo · Edizione ebraica
+  - {name: "Haaretz (הארץ)", outlet: "Haaretz (הארץ)", section: geopolitica, lang: "he", access: partial, url: "https://www.haaretz.co.il/srv/htz---all-articles"}
+  # Quotidiano · Feeder.co attivo · Nessun feed Ausland separato
+  - {name: "FAZ — Politik", outlet: "FAZ", section: geopolitica, lang: "de", access: partial, url: "https://www.faz.net/rss/aktuell/politik/"}
+  # Servizio pubblico · Feeder.co attivo
+  - {name: "Tagesschau (ARD) — Ausland", outlet: "Tagesschau (ARD)", section: geopolitica, lang: "de", access: free, url: "https://www.tagesschau.de/ausland/index~rss2.xml"}
+  # Quotidiano · Feeder.co attivo · I vecchi URL syndication.lesechos.fr non rispondono
+  - {name: "Les Echos — Monde", outlet: "Les Echos", section: geopolitica, lang: "fr", access: paywall, url: "https://services.lesechos.fr/rss/les-echos-monde.xml"}
+  # Quotidiano · Feeder.co attivo · Nessun feed Economía trovato
+  - {name: "El País — Internacional", outlet: "El País", section: geopolitica, lang: "es", access: partial, url: "https://elpais.com/rss/internacional/portada.xml"}
+  # Quotidiano · Feeder.co attivo · Il feed Edición América è fermo
+  - {name: "El País — Edición México", outlet: "El País", section: geopolitica, role: support, lang: "es", access: partial, weight: 0.7, url: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/mexico/portada"}
+  # Quotidiano · Feeder.co attivo · Argentina
+  - {name: "Clarín — Mundo", outlet: "Clarín", section: geopolitica, lang: "es", access: partial, url: "https://www.clarin.com/rss/mundo/"}
+
+  # ===== economia (45) =====
+  # Agenzia di stampa · Feeder.co attivo
+  - {name: "ANSA — Economia", outlet: "ANSA", section: economia, lang: "it", access: free, url: "https://www.ansa.it/sito/notizie/economia/economia_rss.xml"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Il Sole 24 Ore — Economia", outlet: "Il Sole 24 Ore", section: economia, lang: "it", access: partial, url: "https://www.ilsole24ore.com/rss/economia.xml"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Il Sole 24 Ore — Finanza", outlet: "Il Sole 24 Ore", section: economia, lang: "it", access: partial, url: "https://www.ilsole24ore.com/rss/finanza.xml"}
+  # Quotidiano · Feeder.co attivo · Nessun feed Esteri attivo trovato; i vecchi URL xml2.corriereobjects.it sono fermi
+  - {name: "Corriere della Sera", outlet: "Corriere della Sera", section: economia, lang: "it", access: partial, url: "https://www.corriere.it/dynamic-feed/rss/section/Economia.xml"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "la Repubblica — Economia", outlet: "la Repubblica", section: economia, lang: "it", access: partial, url: "https://www.repubblica.it/rss/economia/rss2.0.xml"}
+  # Broadcaster · Feeder.co attivo
+  - {name: "BBC News — Business", outlet: "BBC News", section: economia, lang: "en", access: free, url: "https://feeds.bbci.co.uk/news/business/rss.xml"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "The Guardian — Business (UK)", outlet: "The Guardian", section: economia, lang: "en", access: free, url: "https://www.theguardian.com/uk/business/rss"}
+  # Broadcaster · Fetch diretto · Focus USA
+  - {name: "NPR", outlet: "NPR", section: economia, lang: "en", access: free, url: "https://feeds.npr.org/1017/rss.xml"}
+  # Broadcaster · Feeder.co attivo
+  - {name: "France 24 — Business/Tech", outlet: "France 24", section: economia, lang: "en", access: free, url: "https://www.france24.com/en/business-tech/rss"}
+  # Broadcaster · Feeder.co attivo
+  - {name: "Euronews — Business", outlet: "Euronews", section: economia, lang: "en", access: free, url: "https://www.euronews.com/rss?level=theme&name=business"}
+  # Testata online · Feeder.co attivo · Aggiornato di rado: ultimo post 29 giorni prima dello snapshot
+  - {name: "Politico Europe — Economics", outlet: "Politico Europe", section: economia, lang: "en", access: free, url: "https://www.politico.eu/section/economics/feed/"}
+  # Broadcaster · Feeder.co attivo
+  - {name: "CNBC — Economy", outlet: "CNBC", section: economia, lang: "en", access: free, url: "https://www.cnbc.com/id/20910258/device/rss/rss.html"}
+  # Broadcaster · Feeder.co attivo
+  - {name: "CNBC — Finance", outlet: "CNBC", section: economia, lang: "en", access: free, url: "https://www.cnbc.com/id/10000664/device/rss/rss.html"}
+  # Testata online · Fetch diretto · Molta finanza personale USA
+  - {name: "MarketWatch", outlet: "MarketWatch", section: economia, lang: "en", access: partial, url: "https://feeds.content.dowjones.io/public/rss/mw_topstories"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Le Monde — Économie", outlet: "Le Monde", section: economia, lang: "fr", access: partial, url: "https://www.lemonde.fr/economie/rss_full.xml"}
+  # Settimanale / online · Feeder.co attivo
+  - {name: "Der Spiegel — Wirtschaft", outlet: "Der Spiegel", section: economia, lang: "de", access: partial, url: "https://www.spiegel.de/wirtschaft/index.rss"}
+  # Quotidiano · Feeder.co attivo · Focus Cina
+  - {name: "South China Morning Post — Economy", outlet: "South China Morning Post", section: economia, lang: "en", access: partial, url: "https://www.scmp.com/rss/318421/feed"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Financial Times — Global Economy", outlet: "Financial Times", section: economia, lang: "en", access: paywall, url: "https://www.ft.com/global-economy?format=rss"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Financial Times — Markets", outlet: "Financial Times", section: economia, lang: "en", access: paywall, url: "https://www.ft.com/markets?format=rss"}
+  # Settimanale · Feeder.co attivo
+  - {name: "The Economist — Finance and economics", outlet: "The Economist", section: economia, lang: "en", access: paywall, url: "https://www.economist.com/finance-and-economics/rss.xml"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Wall Street Journal — Economy", outlet: "Wall Street Journal", section: economia, lang: "en", access: paywall, url: "https://feeds.content.dowjones.io/public/rss/socialeconomyfeed"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Wall Street Journal — Markets", outlet: "Wall Street Journal", section: economia, lang: "en", access: paywall, url: "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "New York Times — Economy", outlet: "New York Times", section: economia, lang: "en", access: partial, url: "https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml"}
+  # Agenzia / media · Feeder.co attivo
+  - {name: "Bloomberg — Economics", outlet: "Bloomberg", section: economia, lang: "en", access: paywall, url: "https://www.bloomberg.com/feeds/economics/news.rss"}
+  # Agenzia / media · Feeder.co attivo
+  - {name: "Bloomberg — Markets", outlet: "Bloomberg", section: economia, lang: "en", access: paywall, url: "https://www.bloomberg.com/feeds/markets/news.rss"}
+  # Agenzia di stampa · Pattern documentato · Come sopra
+  - {name: "Reuters (via Google News) — Business", outlet: "Reuters", section: economia, lang: "en", access: partial, url: "https://news.google.com/rss/search?q=when:24h+site:reuters.com/business&hl=en-US&gl=US&ceid=US:en"}
+  # Aggregatore · Pattern documentato
+  - {name: "Google News — Economia (edizione IT)", outlet: "Google News", section: economia, role: aggregator, lang: "it", access: unknown, weight: 0.7, url: "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=it&gl=IT&ceid=IT:it"}
+  # Testata online · Pattern documentato · Economia e finanza cinese; feed nativo non verificato
+  - {name: "Caixin Global (via Google News)", outlet: "Caixin Global", section: economia, lang: "en", access: paywall, url: "https://news.google.com/rss/search?q=site:caixinglobal.com&hl=en-US&gl=US&ceid=US:en"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "The Hindu — Economy", outlet: "The Hindu", section: economia, lang: "en", access: partial, url: "https://www.thehindu.com/business/Economy/feeder/default.rss"}
+  # Quotidiano · Feeder.co attivo · Quotidiano economico russo; nessun feed Esteri
+  - {name: "Kommersant (Коммерсантъ) — Economia", outlet: "Kommersant (Коммерсантъ)", section: economia, lang: "ru", access: free, url: "https://www.kommersant.ru/rss/section-economics.xml"}
+  # Quotidiano · Feeder.co attivo · Quotidiano economico russo
+  - {name: "Vedomosti (Ведомости)", outlet: "Vedomosti (Ведомости)", section: economia, lang: "ru", access: partial, url: "https://www.vedomosti.ru/rss/news"}
+  # Testata online · Feeder.co attivo · Economia e mercati polacchi
+  - {name: "Bankier.pl", outlet: "Bankier.pl", section: economia, lang: "pl", access: free, url: "https://www.bankier.pl/rss/wiadomosci.xml"}
+  # Testata online · Feed di terzi (attivo su Feeder.co) · Generato da RSSHub, non ufficiale: può smettere di funzionare
+  - {name: "Caixin (财新)", outlet: "Caixin (财新)", section: economia, lang: "zh", access: paywall, url: "https://rsshub.app/caixin/latest"}
+  # Testata online · Pattern documentato · Quotidiano economico cinese; nessun feed ufficiale trovato
+  - {name: "Yicai (第一财经) (via Google News)", outlet: "Yicai (第一财经)", section: economia, lang: "zh", access: free, url: "https://news.google.com/rss/search?q=site:yicai.com&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"}
+  # Quotidiano · Feed di terzi (attivo su Feeder.co) · Generato da wor.jp, non ufficiale
+  - {name: "Nikkei (日経) — Politica ed economia", outlet: "Nikkei (日経)", section: economia, lang: "ja", access: paywall, url: "https://assets.wor.jp/rss/rdf/nikkei/economy.rdf"}
+  # Quotidiano · Feeder.co attivo · Quotidiano economico turco
+  - {name: "Dünya", outlet: "Dünya", section: economia, lang: "tr", access: free, url: "https://www.dunya.com/rss"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "FAZ — Wirtschaft", outlet: "FAZ", section: economia, lang: "de", access: partial, url: "https://www.faz.net/rss/aktuell/wirtschaft/"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Handelsblatt", outlet: "Handelsblatt", section: economia, lang: "de", access: paywall, url: "https://www.handelsblatt.com/contentexport/feed/wirtschaft"}
+  # Servizio pubblico · Feeder.co attivo
+  - {name: "Tagesschau (ARD) — Wirtschaft", outlet: "Tagesschau (ARD)", section: economia, lang: "de", access: free, url: "https://www.tagesschau.de/wirtschaft/index~rss2.xml"}
+  # Servizio pubblico · Feeder.co attivo
+  - {name: "Tagesschau (ARD) — Weltwirtschaft", outlet: "Tagesschau (ARD)", section: economia, lang: "de", access: free, url: "https://www.tagesschau.de/wirtschaft/weltwirtschaft/index~rss2.xml"}
+  # Settimanale / online · Feeder.co attivo
+  - {name: "Zeit Online", outlet: "Zeit Online", section: economia, lang: "de", access: partial, url: "https://newsfeed.zeit.de/wirtschaft/index"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Les Echos — Économie", outlet: "Les Echos", section: economia, lang: "fr", access: paywall, url: "https://services.lesechos.fr/rss/les-echos-economie.xml"}
+  # Quotidiano · Feeder.co attivo
+  - {name: "Les Echos — Finance & Marchés", outlet: "Les Echos", section: economia, lang: "fr", access: paywall, url: "https://services.lesechos.fr/rss/les-echos-finance-marches.xml"}
+  # Quotidiano · Feeder.co attivo · Argentina
+  - {name: "Clarín — Economía (iEco)", outlet: "Clarín", section: economia, lang: "es", access: partial, url: "https://www.clarin.com/rss/economia/"}
+  # Quotidiano · Pattern documentato · Brasile; nessun feed nativo trovato
+  - {name: "Folha de S.Paulo (via Google News)", outlet: "Folha de S.Paulo", section: economia, lang: "pt", access: partial, url: "https://news.google.com/rss/search?q=site:folha.uol.com.br/mercado&hl=pt-BR&gl=BR&ceid=BR:pt-419"}
+
+  # ===== istituzioni (25) =====
+  # Istituzione · Fetch diretto
+  - {name: "BCE — Press, discorsi, blog", outlet: "BCE", section: istituzioni, lang: "en", access: free, url: "https://www.ecb.europa.eu/rss/press.html"}
+  # Istituzione · Fetch diretto
+  - {name: "Federal Reserve — Press release (tutti)", outlet: "Federal Reserve", section: istituzioni, lang: "en", access: free, url: "https://www.federalreserve.gov/feeds/press_all.xml"}
+  # Istituzione · Feeder.co attivo
+  - {name: "BIS — Discorsi banchieri centrali", outlet: "BIS", section: istituzioni, lang: "en", access: free, url: "https://www.bis.org/doclist/cbspeeches.rss"}
+  # Istituzione · Feeder.co attivo
+  - {name: "BIS — Working paper", outlet: "BIS", section: istituzioni, lang: "en", access: free, url: "https://www.bis.org/doclist/wppubls.rss"}
+  # Istituzione · Pattern documentato · Il FMI pubblica feed RSS (Social Hub) ma non ne ho potuto verificare gli URL
+  - {name: "FMI / IMF", outlet: "FMI / IMF", section: istituzioni, lang: "en", access: free, url: "https://news.google.com/rss/search?q=site:imf.org&hl=en-US&gl=US&ceid=US:en"}
+  # Istituzione · Feeder.co attivo · Comunicati, pubblicazioni, statistiche
+  - {name: "Banca d'Italia", outlet: "Banca d'Italia", section: istituzioni, lang: "it", access: free, url: "https://www.bancaditalia.it/util/index.rss.html?lingua=it"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Bundesbank — Latest", outlet: "Bundesbank", section: istituzioni, lang: "en", access: free, url: "https://www.bundesbank.de/service/rss/en/633306/feed.rss"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Bundesbank — Discussion papers", outlet: "Bundesbank", section: istituzioni, lang: "en", access: free, url: "https://www.bundesbank.de/service/rss/en/633292/feed.rss"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Bank of England — News", outlet: "Bank of England", section: istituzioni, lang: "en", access: free, url: "https://www.bankofengland.co.uk/rss/news"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Bank of England — Publications", outlet: "Bank of England", section: istituzioni, lang: "en", access: free, url: "https://www.bankofengland.co.uk/rss/publications"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Bank of England — Speeches", outlet: "Bank of England", section: istituzioni, lang: "en", access: free, url: "https://www.bankofengland.co.uk/rss/speeches"}
+  # Istituzione · Feeder.co attivo · Comunicati FOMC
+  - {name: "Federal Reserve — Monetary policy", outlet: "Federal Reserve", section: istituzioni, lang: "en", access: free, url: "https://www.federalreserve.gov/feeds/press_monetary.xml"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Federal Reserve — Speeches and testimony", outlet: "Federal Reserve", section: istituzioni, lang: "en", access: free, url: "https://www.federalreserve.gov/feeds/speeches_and_testimony.xml"}
+  # Istituzione · Feeder.co attivo · Note brevi di ricerca dello staff
+  - {name: "Federal Reserve — FEDS Notes", outlet: "Federal Reserve", section: istituzioni, lang: "en", access: free, url: "https://www.federalreserve.gov/feeds/feds_notes.xml"}
+  # Istituzione · Fetch diretto · Blog di ricerca della NY Fed
+  - {name: "NY Fed", outlet: "NY Fed", section: istituzioni, lang: "en", access: free, url: "https://libertystreeteconomics.newyorkfed.org/feed/"}
+  # Istituzione · Feeder.co attivo · ~2 post a settimana
+  - {name: "St. Louis Fed", outlet: "St. Louis Fed", section: istituzioni, lang: "en", access: free, url: "https://www.stlouisfed.org/rss/page%20resources/publications/blog-entries"}
+  # Istituzione · Feeder.co attivo
+  - {name: "BCE — Publications", outlet: "BCE", section: istituzioni, lang: "en", access: free, url: "https://www.ecb.europa.eu/rss/pub.html"}
+  # Istituzione · Feeder.co attivo
+  - {name: "BCE — Working papers", outlet: "BCE", section: istituzioni, lang: "en", access: free, url: "https://www.ecb.europa.eu/rss/wppub.html"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Bank of Canada — Speeches", outlet: "Bank of Canada", section: istituzioni, lang: "en", access: free, url: "https://www.bankofcanada.ca/content_type/speeches/feed/"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Bank of Canada — Staff research", outlet: "Bank of Canada", section: istituzioni, lang: "en", access: free, url: "https://www.bankofcanada.ca/content_type/staff-analytical-notes,discussion-papers,working-papers/feed/"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Bank of Japan — What's new", outlet: "Bank of Japan", section: istituzioni, lang: "en", access: free, url: "https://www.boj.or.jp/en/rss/whatsnew.xml"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Banca nazionale svizzera (SNB)", outlet: "Banca nazionale svizzera (SNB)", section: istituzioni, lang: "en", access: free, url: "https://www.snb.ch/public/rss/en/news"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Banca di Russia — Eventi e commenti", outlet: "Banca di Russia", section: istituzioni, lang: "ru", access: free, url: "http://www.cbr.ru/rss/eventrss"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Banca di Russia — Comunicati stampa", outlet: "Banca di Russia", section: istituzioni, lang: "ru", access: free, url: "http://www.cbr.ru/rss/RssPress"}
+  # Istituzione · Feeder.co attivo
+  - {name: "Bank of Japan — Statistiche (JA)", outlet: "Bank of Japan", section: istituzioni, lang: "ja", access: free, url: "https://www.boj.or.jp/rss/statistics.xml"}
+
+  # ===== dati (11) =====
+  # Settimanale · Feeder.co attivo
+  - {name: "The Economist — Economic & financial indicators", outlet: "The Economist", section: dati, lang: "en", access: paywall, url: "https://www.economist.com/economic-and-financial-indicators/rss.xml"}
+  # Istituzione · Feeder.co attivo · Formato Atom. Il vecchio rss_estat_news.xml è fermo
+  - {name: "Eurostat", outlet: "Eurostat", section: dati, lang: "en", access: free, url: "https://ec.europa.eu/eurostat/en/search?p_p_id=estatsearchportlet_WAR_estatsearchportlet&p_p_lifecycle=2&p_p_state=maximized&p_p_mode=view&p_p_resource_id=atom&_estatsearchportlet_WAR_estatsearchportlet_collection=CAT_EURNEW"}
+  # Istituzione · Fetch diretto · Comunicati statistici, ma anche bandi e concorsi
+  - {name: "ISTAT", outlet: "ISTAT", section: dati, lang: "it", access: free, url: "https://www.istat.it/feed/"}
+  # Istituzione · Feeder.co attivo · USA: ultimi dati di inflazione, lavoro e prezzi
+  - {name: "BLS — Major economic indicators", outlet: "BLS", section: dati, lang: "en", access: free, url: "https://www.bls.gov/feed/bls_latest.rss"}
+  # Istituzione · Feeder.co attivo · Payrolls USA
+  - {name: "BLS — Employment Situation", outlet: "BLS", section: dati, lang: "en", access: free, url: "https://www.bls.gov/feed/empsit.rss"}
+  # Istituzione · Feeder.co attivo
+  - {name: "BLS — CPI latest", outlet: "BLS", section: dati, lang: "en", access: free, url: "https://www.bls.gov/feed/cpi_latest.rss"}
+  # Istituzione · Feeder.co attivo · PIL, redditi e bilancia dei pagamenti USA
+  - {name: "BEA", outlet: "BEA", section: dati, lang: "en", access: free, url: "https://apps.bea.gov/rss/rss.xml"}
+  # Istituzione · Feeder.co attivo · Regno Unito
+  - {name: "ONS", outlet: "ONS", section: dati, lang: "en", access: free, url: "https://www.ons.gov.uk/releasecalendar?rss&highlight=true&limit=10&page=1&release-type=type-published&sort=date-newest"}
+  # Istituzione · Pattern documentato · I feed nativi OCSE (index.xml) non rispondono
+  - {name: "OCSE / OECD (via Google News)", outlet: "OCSE / OECD", section: dati, lang: "en", access: free, url: "https://news.google.com/rss/search?q=site:oecd.org&hl=en-US&gl=US&ceid=US:en"}
+  # Dati / ricerca · Feeder.co attivo · Formato Atom, ~1 post a settimana
+  - {name: "Our World in Data — Articoli", outlet: "Our World in Data", section: dati, lang: "en", access: free, url: "https://ourworldindata.org/atom.xml"}
+  # Dati / ricerca · Feeder.co attivo · Elencato su Feeder senza data dell'ultimo post
+  - {name: "Our World in Data — Data Insights", outlet: "Our World in Data", section: dati, lang: "en", access: free, url: "https://ourworldindata.org/atom-data-insights.xml"}
+
+  # ===== analisi (51) =====
+  # Rivista / think tank · Fetch diretto · Economisti accademici, analisi di policy
+  - {name: "lavoce.info", outlet: "lavoce.info", section: analisi, lang: "it", access: free, url: "https://lavoce.info/feed/"}
+  # Rivista di geopolitica · Feeder.co attivo
+  - {name: "Limes", outlet: "Limes", section: analisi, lang: "it", access: partial, url: "https://www.limesonline.com/rss/"}
+  # Think tank · Pattern documentato · Il sito blocca l'accesso automatico: feed nativo non verificato. Questo è un feed Google News filtrato sul dominio
+  - {name: "ISPI", outlet: "ISPI", section: analisi, lang: "it", access: free, url: "https://news.google.com/rss/search?q=site:ispionline.it&hl=it&gl=IT&ceid=IT:it"}
+  # Rivista online · Feeder.co attivo · Asia-Pacifico
+  - {name: "The Diplomat", outlet: "The Diplomat", section: analisi, lang: "en", access: partial, url: "https://thediplomat.com/feed/"}
+  # Blog · Feeder.co attivo
+  - {name: "Financial Times — FT Alphaville", outlet: "Financial Times", section: analisi, lang: "en", access: paywall, url: "https://www.ft.com/alphaville?format=rss"}
+  # Rivista · Fetch diretto
+  - {name: "Foreign Affairs", outlet: "Foreign Affairs", section: analisi, lang: "en", access: partial, url: "https://www.foreignaffairs.com/rss.xml"}
+  # Rivista · Feeder.co attivo
+  - {name: "Foreign Policy", outlet: "Foreign Policy", section: analisi, lang: "en", access: partial, url: "https://foreignpolicy.com/feed/"}
+  # Commenti / op-ed · Fetch diretto
+  - {name: "Project Syndicate", outlet: "Project Syndicate", section: analisi, lang: "en", access: partial, url: "https://www.project-syndicate.org/rss"}
+  # Think tank · Fetch diretto · Ricerca economica divulgata
+  - {name: "VoxEU (CEPR)", outlet: "VoxEU (CEPR)", section: analisi, lang: "en", access: free, url: "https://cepr.org/rss/vox-content"}
+  # Think tank · Fetch diretto
+  - {name: "ECFR", outlet: "ECFR", section: analisi, lang: "en", access: free, url: "https://ecfr.eu/feed/"}
+  # Think tank · Feeder.co attivo
+  - {name: "Chatham House", outlet: "Chatham House", section: analisi, lang: "en", access: free, url: "https://www.chathamhouse.org/path/83/feed.xml"}
+  # Think tank · Feeder.co attivo
+  - {name: "Atlantic Council", outlet: "Atlantic Council", section: analisi, lang: "en", access: free, url: "https://www.atlanticcouncil.org/feed/"}
+  # Think tank · Feeder.co attivo · Commercio e macro internazionale
+  - {name: "PIIE", outlet: "PIIE", section: analisi, lang: "en", access: free, url: "https://www.piie.com/rss/update.xml"}
+  # Rivista online · Feeder.co attivo · Difesa e strategia
+  - {name: "War on the Rocks", outlet: "War on the Rocks", section: analisi, lang: "en", access: free, url: "https://warontherocks.com/feed/"}
+  # Rivista online · Feeder.co attivo
+  - {name: "Responsible Statecraft", outlet: "Responsible Statecraft", section: analisi, lang: "en", access: free, url: "https://responsiblestatecraft.org/feeds/feed.rss"}
+  # Think tank · Fetch diretto · FERMO: ultimo item 19/08/2026, XML non del tutto conforme
+  - {name: "Bruegel", outlet: "Bruegel", section: analisi, lang: "en", access: free, url: "https://www.bruegel.org/rss.xml"}
+  # Think tank · Pattern documentato · brookings.edu/feed/ restituisce HTML, non RSS
+  - {name: "Brookings", outlet: "Brookings", section: analisi, lang: "en", access: free, url: "https://news.google.com/rss/search?q=site:brookings.edu&hl=en-US&gl=US&ceid=US:en"}
+  # Newsletter · Fetch diretto · Storia economica e macro globale
+  - {name: "Chartbook (Adam Tooze)", outlet: "Chartbook (Adam Tooze)", section: analisi, lang: "en", access: free, url: "https://adamtooze.substack.com/feed"}
+  # Newsletter · Feeder.co attivo
+  - {name: "Noahpinion", outlet: "Noahpinion", section: analisi, lang: "en", access: free, url: "https://www.noahpinion.blog/feed"}
+  # Think tank · Fetch diretto · Centro studi pubblico polacco: Russia, Ucraina, Bielorussia, Caucaso, Asia centrale, Balcani, Germania
+  - {name: "OSW (Ośrodek Studiów Wschodnich) — Analisi (EN)", outlet: "OSW (Ośrodek Studiów Wschodnich)", section: analisi, lang: "en", access: free, url: "https://www.osw.waw.pl/en/rss.xml"}
+  # Think tank · Feeder.co attivo · Versione polacca: più contenuti della EN
+  - {name: "OSW (Ośrodek Studiów Wschodnich) — Analisi (PL)", outlet: "OSW (Ośrodek Studiów Wschodnich)", section: analisi, lang: "pl", access: free, url: "https://www.osw.waw.pl/pl/rss.xml"}
+  # Think tank · Feeder.co attivo · Think tank che fa consulenza al governo e al Bundestag. Feeder elenca anche https://www.swp-berlin.org/index.php?type=100&L=1 (lingua non indicata)
+  - {name: "SWP (Stiftung Wissenschaft und Politik)", outlet: "SWP (Stiftung Wissenschaft und Politik)", section: analisi, lang: "de/en", access: free, url: "https://www.swp-berlin.org/rss.xml"}
+  # Think tank · Feeder.co attivo · Difesa e sicurezza (Regno Unito)
+  - {name: "RUSI — Latest publications", outlet: "RUSI", section: analisi, lang: "en", access: free, url: "https://www.rusi.org/rss/latest-publications.xml"}
+  # Think tank · Feeder.co attivo · Elencato su Feeder senza data dell'ultimo post
+  - {name: "RUSI — Latest commentary", outlet: "RUSI", section: analisi, lang: "en", access: free, url: "https://www.rusi.org/rss/latest-commentary.xml"}
+  # Think tank · Feeder.co attivo · Analisi sui conflitti, paese per paese
+  - {name: "International Crisis Group", outlet: "International Crisis Group", section: analisi, lang: "en", access: free, url: "https://www.crisisgroup.org/rss"}
+  # Think tank · Feeder.co attivo · Cina: politica, economia, tecnologia
+  - {name: "MERICS", outlet: "MERICS", section: analisi, lang: "en", access: free, url: "https://merics.org/en/rss"}
+  # Think tank · Feeder.co attivo · Indo-Pacifico
+  - {name: "Lowy Institute — The Interpreter", outlet: "Lowy Institute", section: analisi, lang: "en", access: free, url: "https://www.lowyinstitute.org/the-interpreter/rss.xml"}
+  # Think tank · Feeder.co attivo
+  - {name: "Lowy Institute — Pubblicazioni", outlet: "Lowy Institute", section: analisi, lang: "en", access: free, url: "https://www.lowyinstitute.org/publications/rss.xml"}
+  # Think tank · Feeder.co attivo · Europa centro-orientale, Russia, rapporti transatlantici
+  - {name: "CEPA", outlet: "CEPA", section: analisi, lang: "en", access: free, url: "https://cepa.org/feed/"}
+  # Think tank · Feeder.co attivo · Russia, Eurasia, Cina
+  - {name: "Jamestown Foundation", outlet: "Jamestown Foundation", section: analisi, lang: "en", access: free, url: "https://jamestown.org/feed/"}
+  # Think tank · Feeder.co attivo · I feed per argomento (topics/*.xml) sono fermi
+  - {name: "RAND — Blog", outlet: "RAND", section: analisi, lang: "en", access: free, url: "https://www.rand.org/blog.xml"}
+  # Think tank · Feeder.co attivo
+  - {name: "RAND — Nuove pubblicazioni", outlet: "RAND", section: analisi, lang: "en", access: free, url: "https://www.rand.org/pubs/new.xml"}
+  # Think tank · Feeder.co attivo · ~7 post a settimana
+  - {name: "Stimson Center", outlet: "Stimson Center", section: analisi, lang: "en", access: free, url: "https://www.stimson.org/feed/"}
+  # Think tank · Feeder.co attivo · Banche centrali, politica monetaria, fondi sovrani
+  - {name: "OMFIF", outlet: "OMFIF", section: analisi, lang: "en", access: free, url: "https://www.omfif.org/feed/"}
+  # Think tank · Fetch diretto · Ultimo item 01/12/2026, pochi contenuti. La rivista Affarinternazionali ha sospeso le pubblicazioni (avviso del 16/10/2026)
+  - {name: "IAI (Istituto Affari Internazionali)", outlet: "IAI (Istituto Affari Internazionali)", section: analisi, lang: "it", access: free, url: "https://www.iai.it/it/rss.xml"}
+  # Think tank · Pattern documentato · Nessun feed nativo trovato
+  - {name: "Ifri (via Google News)", outlet: "Ifri", section: analisi, lang: "fr", access: free, url: "https://news.google.com/rss/search?q=site:ifri.org&hl=fr&gl=FR&ceid=FR:fr"}
+  # Think tank · Pattern documentato · L'URL /rss/feeds/global restituisce 404. Include Carnegie Politika (Russia ed Eurasia)
+  - {name: "Carnegie Endowment (via Google News)", outlet: "Carnegie Endowment", section: analisi, lang: "en", access: free, url: "https://news.google.com/rss/search?q=site:carnegieendowment.org&hl=en-US&gl=US&ceid=US:en"}
+  # Think tank · Pattern documentato · Feed nativo non verificato: il sito blocca l'accesso automatico
+  - {name: "CSIS (via Google News)", outlet: "CSIS", section: analisi, lang: "en", access: free, url: "https://news.google.com/rss/search?q=site:csis.org&hl=en-US&gl=US&ceid=US:en"}
+  # Think tank · Pattern documentato · Aggiornamenti quotidiani sulla guerra in Ucraina; feed nativo non verificato
+  - {name: "ISW (via Google News)", outlet: "ISW", section: analisi, lang: "en", access: free, url: "https://news.google.com/rss/search?q=site:understandingwar.org&hl=en-US&gl=US&ceid=US:en"}
+  # Think tank · Pattern documentato · Feed nativo non verificato
+  - {name: "IISS (via Google News)", outlet: "IISS", section: analisi, lang: "en", access: partial, url: "https://news.google.com/rss/search?q=site:iiss.org&hl=en-US&gl=US&ceid=US:en"}
+  # Centro di ricerca · Feeder.co attivo
+  - {name: "NBER", outlet: "NBER", section: analisi, lang: "en", access: free, url: "https://www.nber.org/rss/new.xml"}
+  # Newsletter · Fetch diretto · Dati macro USA e immobiliare. Il vecchio feed Feedburner è fermo da gennaio 2026
+  - {name: "Calculated Risk", outlet: "Calculated Risk", section: analisi, lang: "en", access: free, url: "https://calculatedrisk.substack.com/feed"}
+  # Rivista / think tank · Fetch diretto · Demografia e migrazioni
+  - {name: "Neodemos", outlet: "Neodemos", section: analisi, lang: "it", access: free, url: "https://www.neodemos.info/feed/"}
+  # Centro di ricerca · Feeder.co attivo · Sondaggi e demografia, soprattutto USA
+  - {name: "Pew Research Center", outlet: "Pew Research Center", section: analisi, lang: "en", access: free, url: "https://www.pewresearch.org/feed/"}
+  # Centro di ricerca · Fetch diretto · Pubblica di rado: ultimo item 22/10/2026
+  - {name: "Population Reference Bureau", outlet: "Population Reference Bureau", section: analisi, lang: "en", access: free, url: "https://www.prb.org/feed/"}
+  # Rivista online · Feeder.co attivo · Sicurezza nazionale USA e diritto
+  - {name: "Lawfare", outlet: "Lawfare", section: analisi, lang: "en", access: free, url: "https://www.lawfaremedia.org/feeds/articles"}
+  # Think tank · Pattern documentato · Feed nativo non verificato
+  - {name: "Middle East Institute (via Google News)", outlet: "Middle East Institute", section: analisi, lang: "en", access: free, url: "https://news.google.com/rss/search?q=site:mei.edu&hl=en-US&gl=US&ceid=US:en"}
+  # Think tank · Pattern documentato · Principale think tank indiano; feed nativo non verificato
+  - {name: "ORF (via Google News)", outlet: "ORF", section: analisi, lang: "en", access: free, url: "https://news.google.com/rss/search?q=site:orfonline.org&hl=en-US&gl=US&ceid=US:en"}
+  # Rivista online · Feeder.co attivo · ~7 post a settimana
+  - {name: "African Arguments", outlet: "African Arguments", section: analisi, lang: "en", access: free, url: "https://africanarguments.org/feed/?%2F"}
+  # Think tank · Pattern documentato · ISS Today non ha un feed RSS proprio
+  - {name: "ISS Africa (via Google News)", outlet: "ISS Africa", section: analisi, lang: "en", access: free, url: "https://news.google.com/rss/search?q=site:issafrica.org&hl=en-US&gl=US&ceid=US:en"}
+  # Rivista · Pattern documentato · Feed nativo non verificato
+  - {name: "Americas Quarterly (via Google News)", outlet: "Americas Quarterly", section: analisi, lang: "en", access: free, url: "https://news.google.com/rss/search?q=site:americasquarterly.org&hl=en-US&gl=US&ceid=US:en"}

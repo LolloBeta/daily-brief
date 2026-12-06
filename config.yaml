@@ -1,0 +1,48 @@
+# Configurazione del digest giornaliero.
+#
+# Le fonti stanno in sources.yaml, generato dal foglio fonti.xlsx con:
+#     python -m newsfeed import-sources fonti.xlsx
+# Dopo ogni modifica alle fonti lancia `python -m newsfeed check` per vedere quali feed rispondono.
+
+settings:
+  site_title: "Daily Brief"
+  timezone: "Europe/Rome"
+  sources_file: "sources.yaml"
+  languages: []               # es. ["en", "it"] per tenere solo queste lingue; vuoto = tutte (en, it, de, fr, pl)
+  window_hours: 30            # finestra di default: articoli più vecchi vengono scartati
+  half_life_hours: 12         # decadimento esponenziale del punteggio (vedi README)
+  similarity_threshold: 0.30  # soglia di similarità (coseno, token pesati IDF) per unire due articoli nella stessa storia
+  cluster_coherence: 0.6      # controllo anti-"catena": più alto = gruppi più stretti (vedi README)
+  max_stories_per_section: 15
+  sidebar_section: istituzioni  # sezione mostrata nella colonna laterale della prima pagina
+  retention_days: 10          # quanti giorni di articoli tenere nel database locale
+  feed_entries: 14            # quanti digest giornalieri includere nel feed Atom
+  timeout_seconds: 20
+  max_workers: 16             # feed scaricati in parallelo
+  base_url: ""                # es. "https://tuonome.github.io/newsfeed/" (serve per i link assoluti nel feed Atom)
+  show_images: true           # mostra le immagini fornite dai feed (false = layout solo testo)
+  exclude_keywords: []        # es. ["calcio", "serie a", "royal family"] — confronto case-insensitive sul titolo
+
+# L'ordine qui è l'ordine nella pagina e nel menu.
+sections:
+  - id: geopolitica
+    title: "Politica internazionale"
+    rank: coverage            # ordina per n. di testate che coprono la storia × recency
+    priority: 1
+  - id: economia
+    title: "Economia e mercati"
+    rank: coverage
+    priority: 2               # a parità di voti, una storia coperta anche da feed economici va qui
+  - id: analisi
+    title: "Analisi e approfondimenti"
+    rank: recency             # think tank, riviste, newsletter: pubblicano di rado, conta l'ordine temporale
+    window_hours: 72
+    max_stories: 20
+  - id: istituzioni
+    title: "Banche centrali e istituzioni"
+    rank: recency
+    window_hours: 48
+  - id: dati
+    title: "Dati e statistiche"
+    rank: recency
+    window_hours: 48
