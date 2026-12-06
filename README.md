@@ -456,6 +456,8 @@ Test: `pip install pytest && python -m pytest -q`.
 - **Ultim'ora**: un giro leggero ogni ora (solo titoli delle agenzie: ANSA, Reuters, AP; eventualmente account
   scelti su Bluesky, che ha un'API aperta e gratuita) per una striscia "Ultim'ora" in cima al sito. X no: i suoi
   termini vietano lo scraping e l'API ufficiale è a pagamento per ogni post letto.
+- **Fonti senza feed** (es. Pagella Politica): leggere l'elenco degli articoli dalla pagina del sito (rispettando
+  robots.txt) per avere anche il testo completo; oggi arrivano via Google News, solo titolo e sommario.
 - **Dominio** (facoltativo, ~10 €/anno) per un indirizzo più semplice.
 - **Traduzione**: valutare un modello più grande (NLLB 1.3B) per cinese, arabo e russo, se i tempi del giro lo permettono.
 

@@ -113,3 +113,5 @@ sources:
   # sondaggi e dati sulla politica italiana (verificati)
   - {name: "YouTrend", outlet: "YouTrend", section: analisi, lang: "it", access: free, url: "https://www.youtrend.it/feed/"}
   - {name: "Openpolis", outlet: "Openpolis", section: analisi, lang: "it", access: free, url: "https://www.openpolis.it/feed/"}
+  # Pagella Politica non ha un feed proprio: ricerca di Google News limitata al sito (come ISPI)
+  - {name: "Pagella Politica", outlet: "Pagella Politica", section: analisi, lang: "it", access: free, url: "https://news.google.com/rss/search?q=site:pagellapolitica.it&hl=it&gl=IT&ceid=IT:it"}
