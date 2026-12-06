@@ -702,5 +702,5 @@ def test_clean_blocks_drops_trailing_calls_to_action():
               ("p", "Iscriviti alla nostra newsletter")]
     assert clean_blocks(blocks, "Titolo") == [("p", body)]
     # un paragrafo vero che cita YouTube ma è lungo resta
-    long_p = "YouTube " + "testo " * 60
+    long_p = ("YouTube " + "testo " * 60).strip()
     assert clean_blocks([("p", body), ("p", long_p)], "T")[-1][1] == long_p
