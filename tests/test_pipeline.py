@@ -692,3 +692,15 @@ def test_clean_blocks_removes_title_dates_and_email_mask():
     assert out[0][1].startswith("The Federal Reserve Board on Friday")
     assert ("h", "Background") in out
     assert out[-1][1] == "For media inquiries, please email or call (202) 452-2955."
+
+
+def test_clean_blocks_drops_trailing_calls_to_action():
+    from newsfeed.fulltext import clean_blocks
+    body = ("Fa discutere il contenuto della trascrizione di una conversazione tra il presidente francese e il primo "
+            "ministro britannico, durante la quale avrebbero discusso del conflitto.")
+    blocks = [("p", body), ("p", "Guarda il video qui sotto o sul canale YouTube “La Penna nel Fianco”"),
+              ("p", "Iscriviti alla nostra newsletter")]
+    assert clean_blocks(blocks, "Titolo") == [("p", body)]
+    # un paragrafo vero che cita YouTube ma è lungo resta
+    long_p = "YouTube " + "testo " * 60
+    assert clean_blocks([("p", body), ("p", long_p)], "T")[-1][1] == long_p

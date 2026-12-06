@@ -96,6 +96,13 @@ class Robots:
 
 _DATEISH = re.compile(r"\b(19|20)\d{2}\b|\d{1,2}[:.]\d{2}|\b(release|embargo|updated|aggiornato|published|"
                       r"pubblicato|veröffentlicht|stand)\b", re.I)
+# inviti in coda all'articolo che nel sito non hanno senso (video, newsletter, social, "leggi anche"…)
+_CTA = re.compile(
+    r"^(guarda|ascolta|leggi anche|leggi tutto|iscriviti|seguici|clicca|abbonati|scarica l'app|per approfondire|"
+    r"watch|listen|read more|read also|sign up|subscribe|follow us|click here|download our|"
+    r"lesen sie auch|mehr zum thema|abonnieren|folgen sie|lire aussi|abonnez|suivez|regardez|"
+    r"lea también|suscríbete|síguenos|siga|assine)\b|youtube|newsletter|podcast|whatsapp|telegram channel",
+    re.I)
 _EMAIL_MASK = re.compile(r"\s*\[email(?:&#160;|\s)*protected\]\s*", re.I)
 
 
@@ -119,6 +126,9 @@ def clean_blocks(blocks: list[tuple[str, str]], title: str) -> list[tuple[str, s
             elif len(text) < 90 and (_DATEISH.search(text) or kind == "h"):
                 continue  # data, orario, "per il rilascio", sottotitolo prima del testo
         out.append((kind, text))
+    # inviti finali: "Guarda il video qui sotto…", "Iscriviti alla newsletter…", "Leggi anche…"
+    while out and len(out[-1][1]) < 220 and _CTA.search(out[-1][1]):
+        out.pop()
     return out
 
 
