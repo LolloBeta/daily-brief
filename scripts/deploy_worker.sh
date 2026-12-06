@@ -13,7 +13,12 @@ export CI=true WRANGLER_SEND_METRICS=false
 cd "$(dirname "$0")/../worker"
 API="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}"
 AUTH=(-H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json")
+# configurazione generata accanto all'originale (stessa cartella, per i percorsi relativi) ma non tracciata da git:
+# la copia di lavoro resta pulita e il commit dell'archivio non si blocca
+CONF=".wrangler.gen.toml"
+cp wrangler.toml "$CONF"
 WR=(npx --yes wrangler@4)
+WC=(-c "$CONF")
 NAME="daily-brief-accessi"
 
 # 1) sottodominio workers.dev dell'account (si crea al primo giro)
@@ -39,14 +44,14 @@ if [ -z "$id" ]; then
   id=$(db_id)
 fi
 [ -n "$id" ] || { echo "Registro accessi: database D1 non trovato"; exit 1; }
-sed -i "s/__D1_ID__/${id}/" wrangler.toml
-"${WR[@]}" d1 execute "$NAME" --remote --file schema.sql >/dev/null
+sed -i "s/__D1_ID__/${id}/" "$CONF"
+"${WR[@]}" d1 execute "$NAME" "${WC[@]}" --remote --file schema.sql >/dev/null
 
 # 3) pubblicazione: il sito ammesso è quello di GitHub Pages del proprietario del repository
 owner=$(echo "${GITHUB_REPOSITORY:-lollobeta/x}" | cut -d/ -f1 | tr '[:upper:]' '[:lower:]')
-"${WR[@]}" deploy --var "ALLOWED_ORIGIN:https://${owner}.github.io" >/dev/null
+"${WR[@]}" deploy "${WC[@]}" --var "ALLOWED_ORIGIN:https://${owner}.github.io" >/dev/null
 if [ -n "${ADMIN_PASSWORD:-}" ]; then
-  printf '%s' "$ADMIN_PASSWORD" | "${WR[@]}" secret put ADMIN_PASSWORD >/dev/null
+  printf '%s' "$ADMIN_PASSWORD" | "${WR[@]}" secret put ADMIN_PASSWORD "${WC[@]}" >/dev/null
 else
   echo "Registro accessi: ADMIN_PASSWORD non impostata, la pagina degli accessi non potrà leggere i dati."
 fi
