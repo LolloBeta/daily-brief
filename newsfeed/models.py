@@ -77,6 +77,7 @@ class Settings:
     full_text_max: int = 400          # pagine di articoli scaricate per giro (le altre al giro dopo)
     lead_candidates: int = 3          # altre testate della stessa storia di cui misurare il testo (scelta della fonte)
     short_story_chars: int = 2500     # lunghezza media sotto cui una storia è "breve" (lancio d'agenzia, ~400 parole)
+    exclude_topics: list[str] = field(default_factory=lambda: ["sport"])  # storie escluse per tema
     reports_section: str = "dati"     # dove vanno paper, report e statistiche di banche centrali e agenzie
     reports_from: list[str] = field(default_factory=lambda: ["istituzioni"])  # sezioni da cui spostarli
     report_sources: list[str] = field(default_factory=list)  # fonti che pubblicano solo report (nome, anche parziale)

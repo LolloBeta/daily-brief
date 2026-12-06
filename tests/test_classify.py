@@ -231,3 +231,21 @@ def test_access_log_pages_only_with_endpoint_and_password(tmp_path):
     # senza password (sito pubblico) niente registro
     out2 = render_site([digest], cfg, {}, None, access={"endpoint": "https://reg.example.workers.dev"})
     assert not (out2 / "accessi").exists() and "sendBeacon" not in (out2 / "index.html").read_text()
+
+
+def test_sport_filter_and_nllb_unknown_tokens():
+    from newsfeed.classify import is_off_topic, sport_score
+    from newsfeed.translate import UNK, clean_unk, nllb_normalize
+
+    assert is_off_topic(["Gli Grizzlies seguono gli Spurs e i Celtics superano i Pistons.",
+                         "Il Memphis Grizzlies batte il Portland 102-88, sabato, e va in semifinale della NBA."], ["sport"])
+    assert is_off_topic(["Inter-Barcellona 2-1, nerazzurri in finale di Champions League", "Gol di Lautaro"], ["sport"])
+    for politics in (["Senate passes funding bill 52-48 after final vote", "Victory for the coalition"],
+                     ["Saudi Arabia confirmed as 2034 FIFA World Cup host amid human rights concerns"],
+                     ["Inflation basket shows food prices up 3-4% this year", "Climate goal missed"],
+                     ["EU agrees 20th sanctions package against Russia"]):
+        assert not is_off_topic(politics, ["sport"]), (politics, sport_score(politics))
+    assert not is_off_topic(["NBA finals 102-88 semifinal"], [])            # filtro disattivabile
+    assert nllb_normalize("“Jacky’s family”") == "\"Jacky's family\""
+    assert clean_unk(f"{UNK} Questo ha devastato la famiglia {UNK} , ha aggiunto {UNK} .") == \
+        "Questo ha devastato la famiglia, ha aggiunto."

@@ -236,6 +236,14 @@ nel database: un titolo già visto non viene ritradotto.
 - Alcune testate (es. France 24, alcuni siti russi) bloccano i programmi automatici o lo chiedono con robots.txt: per
   quelle il testo completo nel sito non è possibile senza aggirare il blocco, cosa che il programma non fa.
 
+## 3septies. Temi esclusi
+
+`exclude_topics: [sport]` (predefinito): alcuni feed generalisti mescolano sport e politica. Una storia è esclusa
+se titolo e sommario (originale, traduzione italiana e inglese) totalizzano almeno 3 punti: 2 per termine
+inequivocabile (NBA, Champions League, tennis, Formula 1…), 1 per termine sportivo generico (partita, squadra,
+semifinale…), 1 per un risultato tipo "102-88". Un solo termine non basta: "FIFA" in una notizia politica resta.
+Il log riporta quante storie sono state escluse. Per disattivarlo: `exclude_topics: []`.
+
 ## 3sexies. Report, fonte più completa, editoriali
 
 - **Report e statistiche → sezione Dati.** Paper, rapporti e bollettini di banche centrali e agenzie (riconosciuti

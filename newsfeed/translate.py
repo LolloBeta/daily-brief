@@ -262,7 +262,7 @@ class NLLBEngine:
         # a blocchi, così una sola frase anomala non blocca tutto e la memoria resta contenuta
         for i in range(0, len(texts), 64):
             batch = texts[i:i + 64]
-            sources = [[s_code] + sp.encode(t, out_type=str)[:400] + ["</s>"] for t in batch]
+            sources = [[s_code] + sp.encode(nllb_normalize(t), out_type=str)[:400] + ["</s>"] for t in batch]
             results = translator.translate_batch(
                 sources, target_prefix=[[t_code]] * len(sources), beam_size=self.beam_size,
                 max_batch_size=2048, batch_type="tokens", max_decoding_length=300, repetition_penalty=1.05)
@@ -270,8 +270,24 @@ class NLLBEngine:
                 toks = res.hypotheses[0]
                 if toks and toks[0] == t_code:
                     toks = toks[1:]
-                out.append(html.unescape(sp.decode(toks)).strip())
+                out.append(clean_unk(html.unescape(sp.decode(toks))))
         return out
+
+
+# Caratteri che il vocabolario di NLLB non conosce: diventerebbero "⁇" (token sconosciuto) nella traduzione.
+_NLLB_MAP = str.maketrans({"“": '"', "”": '"', "„": '"', "‟": '"', "«": '"', "»": '"', "‘": "'", "’": "'",
+                           "‚": "'", "‛": "'", "\u00a0": " ", "\u2009": " ", "\u202f": " ", "…": "...", "\u2011": "-"})
+UNK = "\u2047"  # "⁇": così sentencepiece scrive un token sconosciuto
+
+
+def nllb_normalize(text: str) -> str:
+    return text.translate(_NLLB_MAP)
+
+
+def clean_unk(text: str) -> str:
+    text = text.replace(UNK, " ")
+    text = re.sub(r"\s+([,.;:!?)])", r"\1", text)
+    return " ".join(text.split())
 
 
 def _bpe_codec(model_file: Path, src: str, tgt: str):
@@ -373,7 +389,8 @@ class Translator:
             for text, result in self.conn.execute(
                     f"SELECT text, result FROM translations WHERE src=? AND tgt=? AND engine IN ({eng}) "
                     f"AND text IN ({q})", [src, tgt, *self.accepted, *chunk]):
-                found[text] = result
+                if UNK not in (result or ""):  # traduzioni vecchie con token sconosciuti: si rifanno
+                    found[text] = result
         return found
 
     def _put(self, src: str, tgt: str, pairs: list[tuple[str, str]], engine: str) -> None:

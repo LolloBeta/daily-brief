@@ -84,6 +84,35 @@ def route_institutional(articles: list[Article], from_sections: set[str], report
     return out
 
 
+# --- temi fuori ambito (sport) ---------------------------------------------------------------
+# Alcuni feed generalisti (es. Asharq Al-Awsat, Al Jazeera) mescolano sport e politica. Punteggio su titolo e
+# sommario (originale, traduzione italiana e inglese): termini inequivocabili 2 punti, termini sportivi generici
+# 1 punto, un risultato tipo "102-88" 1 punto. Fuori ambito da 3 punti in su: un solo termine non basta (es.
+# "inflation basket", "climate goal", "FIFA" in una notizia politica restano).
+_SPORT_STRONG = re.compile(
+    r"\b(nba|nfl|nhl|mlb|wnba|uefa|fifa|champions league|europa league|conference league|premier league|serie a|"
+    r"la ?liga|bundesliga|ligue 1|formula (1|one|uno)|f1|motogp|grand prix|gran premio|grand slam|wimbledon|"
+    r"roland garros|olympics?|olympic games|olimpiad[ie]|giochi olimpici|calcio|football club|tennis|golf|rugby|"
+    r"cricket|basketball|pallacanestro|volleyball|pallavolo|ciclismo|tour de france|giro d['’]italia|super bowl|"
+    r"world series|stanley cup|ufc|boxing|pugilato|atletica leggera|sci alpino|nuoto)\b", re.I)
+_SPORT_WEAK = re.compile(
+    r"\b(partita|partite|squadra|squadre|allenatore|coach|campionato|torneo|tournament|playoffs?|semifinal[ei]?|"
+    r"quarterfinals?|quarti di finale|gol|goals?|attaccante|striker|centrocampista|midfielder|portiere|goalkeeper|"
+    r"stadio|stadium|tifosi|medaglia d['’]oro|gold medal|football|calciatore|tennista|pilota)\b", re.I)
+_SCORE = re.compile(r"(?<![\d.,/])\d{1,3}\s?[-–]\s?\d{1,3}(?![\d/%]|[.,]\d)")
+
+
+def sport_score(texts: list[str]) -> int:
+    text = " ".join(t for t in texts if t)
+    strong = {m.group(0).lower() for m in _SPORT_STRONG.finditer(text)}
+    weak = {m.group(0).lower() for m in _SPORT_WEAK.finditer(text)}
+    return 2 * len(strong) + len(weak) + (1 if _SCORE.search(text) else 0)
+
+
+def is_off_topic(texts: list[str], topics: list[str]) -> bool:
+    return "sport" in topics and sport_score(texts) >= 3
+
+
 # --- editoriali ----------------------------------------------------------------------------
 _ED_URL = re.compile(
     r"/(opinions?|opinioni|commentary|comment|commentisfree|commenti|commento|op-?eds?|editorials?|editoriali?|"

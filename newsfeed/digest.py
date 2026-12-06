@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .classify import KIND_LABELS, Profile, better_lead, route_institutional, story_kind
+from .classify import KIND_LABELS, Profile, better_lead, is_off_topic, route_institutional, story_kind
 from .cluster import Story, build_stories, tokenize
 from .models import Article, Config
 from .translate import Translator, lang_name, translated_link
@@ -198,6 +198,17 @@ def _story_to_dict(st: Story, lead: Article, cfg: Config, tl: dict, profiles: di
     }
 
 
+def _off_topic(st: Story, lead: Article, tl: dict, topics: list[str]) -> bool:
+    """Tema fuori ambito (sport): giudicato su titolo e sommario della fonte principale (originale, traduzione
+    italiana, traduzione inglese) e sui titoli inglesi delle prime altre testate."""
+    if not topics:
+        return False
+    texts = [lead.title, lead.summary, lead.title_en or "", tl.get((lead.lang, lead.title), ""),
+             tl.get((lead.lang, lead.summary), "")]
+    texts += [a.title_en or (a.title if a.lang in ("en", "it", "") else "") for a in st.articles[:6] if a is not lead]
+    return is_off_topic(texts, topics)
+
+
 def _route(cfg: Config, articles: list[Article]) -> list[Article]:
     s = cfg.settings
     known = set(cfg.section_ids())
@@ -237,6 +248,13 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
     leads = {id(st): _lead(st, s.display_language, profiles) for v in by_section.values() for st in v}
     pairs = [(st, leads[id(st)]) for v in by_section.values() for st in v]
     tl = _translate_display(pairs, cfg, translator) if s.translate else {}
+    dropped = 0
+    for sid in by_section:
+        kept = [st for st in by_section[sid] if not _off_topic(st, leads[id(st)], tl, s.exclude_topics)]
+        dropped += len(by_section[sid]) - len(kept)
+        by_section[sid] = kept
+    if dropped:
+        log.info("Storie escluse per tema (%s): %d", ", ".join(s.exclude_topics), dropped)
 
     local = now.astimezone(ZoneInfo(s.timezone))
     stats_tr = dict(translator.stats, unavailable=translator.unavailable) if translator else None
@@ -303,6 +321,7 @@ def build_library(cfg: Config, articles: list[Article], now: datetime, translato
                 lib[sid].append((day, st, _lead(st, s.display_language, profiles)))
     pairs = [(st, lead) for items in lib.values() for _, st, lead in items]
     tl = _translate_display(pairs, cfg, translator, quality=False) if s.translate else {}
+    lib = {sid: [x for x in items if not _off_topic(x[1], x[2], tl, s.exclude_topics)] for sid, items in lib.items()}
     return {sid: [dict(_story_to_dict(st, lead, cfg, tl, profiles), day=day.isoformat()) for day, st, lead in items]
             for sid, items in lib.items()}
 
