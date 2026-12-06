@@ -19,6 +19,7 @@ from pathlib import Path
 from .digest import build_digest, build_library, load_digests, save_digest
 from .access import NOTICE
 from .classify import load_profiles, news_sections
+from .fetch import tidy_title
 from .pages import build_pages
 from .fetch import fetch_all
 from .models import load_config
@@ -61,6 +62,8 @@ def cmd_build(cfg, failed: list[dict] | None = None) -> Path:
     now = datetime.now(timezone.utc)
     with Store(cfg.db_path) as store:
         articles = store.window(now - timedelta(days=s.retention_days))
+        for a in articles:  # titoli salvati prima delle regole di pulizia attuali
+            a.title, _ = tidy_title(a.title, "news.google.com" in a.link)
         translator = None
         if s.translate:
             translator = Translator(store.conn, cfg.models_dir, beam_size=s.translation_beam_size,

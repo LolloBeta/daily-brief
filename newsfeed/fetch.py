@@ -146,6 +146,20 @@ def entry_image(entry) -> str | None:
 
 
 _GN_SUFFIX = re.compile(r"\s+[-–—|]\s+([^-–—|]{2,80})$")
+# prefissi tecnici delle agenzie: ">>>ANSA/ Raid russo…", "ANSA/ …"
+_WIRE_PREFIX = re.compile(r"^[\s>»]*(ANSA|AGI|Adnkronos|ASKANEWS)\s*/\s*", re.I)
+
+
+def tidy_title(title: str, google: bool) -> tuple[str, str | None]:
+    """Titolo ripulito e, per Google News, il nome della testata tolto dalla coda (" - Testata").
+    Google News aggiunge sempre la testata in coda, anche quando non coincide con il nome della fonte del
+    feed (es. " - International Monetary Fund" con fonte "IMF"): si toglie comunque."""
+    tail = None
+    if google:
+        m = _GN_SUFFIX.search(title)
+        if m and len(m.group(1).split()) <= 8:
+            title, tail = title[: m.start()].strip(), m.group(1).strip()
+    return _WIRE_PREFIX.sub("", title).strip(), tail
 
 
 def _is_google_news(url: str) -> bool:
@@ -168,12 +182,12 @@ def parse_feed(content: bytes, source: Source, now: datetime | None = None) -> t
         if google:
             # Google News aggiunge " - Testata" in coda al titolo: va tolto, altrimenti falsa il raggruppamento
             src_title = clean_text((e.get("source") or {}).get("title"))
-            m = _GN_SUFFIX.search(title)
-            if m and (not src_title or m.group(1).strip().lower() == src_title.lower()):
-                title = title[: m.start()].strip()
-                src_title = src_title or m.group(1).strip()
+            title, tail = tidy_title(title, True)
+            src_title = src_title or tail
             if source.role == "aggregator" and src_title:
                 outlet = src_title
+        else:
+            title, _ = tidy_title(title, False)
         link = e.get("link") or (e.get("id") if str(e.get("id", "")).startswith("http") else None)
         if not title or not link:
             continue

@@ -291,3 +291,11 @@ def test_subscriber_pages_promos_and_podcasts_are_dropped():
                        lang="it"))
     assert _is_junk(_a("https://x.test/podcast/1", "Una puntata qualunque sul bilancio", "economia", lang="it"))
     assert not _is_junk(_a("https://x.test/a", "EU agrees 20th sanctions package against Russia", "geopolitica"))
+
+
+def test_title_cleanup_wire_prefix_and_google_news_suffix():
+    from newsfeed.fetch import tidy_title
+    assert tidy_title(">>>ANSA/ Raid russo sull'albero di Natale", False)[0] == "Raid russo sull'albero di Natale"
+    assert tidy_title("Cross-Border Banking: Where to Borrow - International Monetary Fund", True) == \
+        ("Cross-Border Banking: Where to Borrow", "International Monetary Fund")
+    assert tidy_title("Israele - Hamas, tregua a rischio", False)[0] == "Israele - Hamas, tregua a rischio"
