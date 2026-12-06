@@ -1,0 +1,571 @@
+"""Generazione del sito statico (HTML) e del feed Atom a partire dai digest archiviati.
+
+Layout "da quotidiano":
+  - masthead centrato con testata, data e menu delle sezioni in maiuscoletto;
+  - prima pagina: storia d'apertura (grande), due storie di spalla, colonna "In breve";
+  - striscia "Ultime ore" con orario in evidenza;
+  - una sezione per area: 4 schede con immagine + elenco a due colonne;
+  - sezione istituzioni come elenco cronologico.
+Ogni storia compare una sola volta nella pagina.
+"""
+from __future__ import annotations
+
+import shutil
+from datetime import date, datetime
+from html import escape
+from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
+from zoneinfo import ZoneInfo
+
+from .models import Config
+from .translate import from_lang
+
+GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
+        "agosto", "settembre", "ottobre", "novembre", "dicembre"]
+N_FRONT, N_BRIEF, N_LATEST, N_CARDS, N_SIDE_INST = 3, 6, 4, 4, 4
+
+STATIC = Path(__file__).parent / "static"
+
+
+def _font_faces(prefix: str) -> str:
+    """Font incluse nel sito (SIL Open Font License): nessuna richiesta a servizi esterni."""
+    f = f"{prefix}fonts/"
+    css = (f'@font-face{{font-family:"Source Serif 4";font-style:normal;font-weight:200 900;font-display:swap;'
+           f'src:url({f}source-serif-4-latin-opsz-normal.woff2) format("woff2")}}'
+           f'@font-face{{font-family:"Source Serif 4";font-style:italic;font-weight:200 900;font-display:swap;'
+           f'src:url({f}source-serif-4-latin-opsz-italic.woff2) format("woff2")}}')
+    for w in (400, 500, 600, 700):
+        css += (f'@font-face{{font-family:"Libre Franklin";font-style:normal;font-weight:{w};font-display:swap;'
+                f'src:url({f}libre-franklin-latin-{w}-normal.woff2) format("woff2")}}')
+    return css
+
+CSS = """
+:root{
+  --paper:#ffffff;--ink:#111111;--ink2:#2b2b2b;--muted:#6e6e6e;--rule:#dcdcdc;--strong:#111111;
+  --red:#d0161c;--soft:#f4f4f2;--img:#ecebe7;
+  --serif:"Source Serif 4","Iowan Old Style",Georgia,"Times New Roman",serif;
+  --sans:"Libre Franklin","Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#121212;--ink:#f0efea;--ink2:#d4d2cc;--muted:#9a978f;--rule:#2e2d2a;--strong:#f0efea;
+  --red:#ff4a45;--soft:#1c1c1a;--img:#232320}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 var(--serif);
+     -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1220px;margin:0 auto;padding:0 28px}
+
+/* --- masthead --- */
+.topbar{display:flex;justify-content:space-between;align-items:center;font:500 13px/1 var(--sans);
+        color:var(--muted);padding:14px 0 0}
+.topbar a{margin-left:20px}.topbar a:hover{color:var(--ink)}
+.brand{text-align:center;padding:16px 0 12px}
+.wordmark{font:700 58px/1 var(--serif);letter-spacing:-.02em;display:inline-block}
+.wordmark .dot{color:var(--red)}
+.tagline{font:400 13.5px/1.4 var(--sans);color:var(--muted);margin:10px 0 0}
+nav.sections{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 30px;padding:14px 0 13px;
+             border-top:1px solid var(--rule);border-bottom:1px solid var(--strong)}
+nav.sections a{font:600 13.5px/1 var(--sans);text-transform:uppercase;letter-spacing:.06em}
+nav.sections a:hover{color:var(--red)}
+
+/* --- elementi comuni --- */
+.kicker{display:block;font:500 13.5px/1.2 var(--sans);color:var(--red);margin:0 0 6px}
+.meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font:400 12.5px/1.3 var(--sans);color:var(--muted);margin-top:10px}
+.cov{display:inline-flex;gap:2px;vertical-align:middle}
+.cov i{width:5px;height:10px;background:var(--rule)}
+.cov i.on{background:var(--red)}
+.pw{font:600 10px/1 var(--sans);color:var(--muted);border:1px solid var(--rule);border-radius:2px;padding:2px 3px}
+.fig{display:block;aspect-ratio:3/2;background:var(--img);overflow:hidden}
+.fig img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s ease}
+a.fig:hover img{transform:scale(1.02)}
+.hl a:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.standfirst{font:400 17px/1.45 var(--serif);color:var(--ink2);margin:8px 0 0}
+details.src{margin-top:8px;font:400 13px/1.45 var(--sans)}
+details.src summary{cursor:pointer;color:var(--muted);font-size:12.5px;list-style:none}
+details.src summary::-webkit-details-marker{display:none}
+details.src summary::before{content:"+ ";color:var(--red);font-weight:700}
+details.src[open] summary::before{content:"– "}
+details.src ul{list-style:none;margin:8px 0 0;padding:8px 0 0;border-top:1px solid var(--rule)}
+details.src li{margin:0 0 6px;color:var(--ink2)}
+details.src li a:hover{text-decoration:underline}
+details.src li b{font-weight:600;color:var(--ink)}
+
+/* --- prima pagina --- */
+.front{display:grid;grid-template-columns:1.55fr 1.15fr 0.95fr;gap:0;padding:26px 0 30px;border-bottom:1px solid var(--rule)}
+.front>div,.front>aside{padding:0 26px}
+.front>:first-child{padding-left:0}
+.front>:last-child{padding-right:0}
+.front>.second{border-left:1px solid var(--rule)}
+.front>.side{border-left:1px solid var(--strong)}
+.lead .fig{margin-bottom:16px}
+.lead h2{font:500 42px/1.08 var(--serif);letter-spacing:-.015em;margin:2px 0 0}
+.lead .standfirst{font-size:19px}
+.second article{display:grid;grid-template-columns:1fr 38%;grid-template-areas:"head fig" "body body";
+                column-gap:18px;padding-bottom:22px;margin-bottom:22px;border-bottom:1px solid var(--rule)}
+.second article:last-child{border-bottom:0;margin-bottom:0}
+.second article.noimg{grid-template-columns:1fr;grid-template-areas:"head" "body"}
+.second .head{grid-area:head}.second .fig{grid-area:fig;align-self:start}.second .body{grid-area:body}
+.second h3{font:500 23px/1.16 var(--serif);letter-spacing:-.01em;margin:0}
+.second .standfirst{font-size:16px}
+.side h4{font:700 17px/1.2 var(--sans);margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+.side h4 + ul{margin-bottom:26px}
+.side ul{list-style:none;margin:0;padding:0}
+.side li{padding:0 0 12px 16px;margin:0 0 12px;border-bottom:1px solid var(--rule);position:relative}
+.side li:last-child{border-bottom:0}
+.side li::before{content:"";position:absolute;left:0;top:7px;width:7px;height:7px;background:var(--red)}
+.side li .k{display:block;font:500 12px/1.2 var(--sans);color:var(--red);margin-bottom:3px}
+.side li a{font:600 16.5px/1.28 var(--sans)}
+.side li a:hover{text-decoration:underline}
+.side li .when{display:block;font:400 12px/1.2 var(--sans);color:var(--muted);margin-top:4px}
+
+/* --- ultime ore --- */
+.latest{padding:26px 0 30px;border-bottom:1px solid var(--rule)}
+.strip-title{font:700 17px/1 var(--sans);text-transform:uppercase;letter-spacing:.03em;margin:0 0 18px}
+.latest-row{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.latest-row article{display:grid;grid-template-columns:84px 1fr;gap:12px;align-items:start}
+.latest-row article.noimg{grid-template-columns:1fr}
+.latest-row .fig{aspect-ratio:1/1.15}
+.badge{display:inline-block;font:700 12px/1 var(--sans);color:#fff;background:var(--red);padding:4px 5px;margin-bottom:6px}
+.latest-row h3{font:700 16px/1.22 var(--serif);margin:0}
+
+/* --- sezioni --- */
+.sec{padding:30px 0 10px}
+.sec-title{display:flex;align-items:baseline;justify-content:space-between;border-top:3px solid var(--strong);
+           padding-top:10px;margin:0 0 20px}
+.sec-title span{font:700 22px/1 var(--sans);text-transform:uppercase;letter-spacing:.02em}
+.sec-title small{font:400 13px/1 var(--sans);color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;padding-bottom:26px;border-bottom:1px solid var(--rule)}
+.cards .fig{margin-bottom:12px}
+.cards h3{font:500 21px/1.2 var(--serif);letter-spacing:-.005em;margin:0}
+.cards .standfirst{font-size:15.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.rows{display:grid;grid-template-columns:1fr 1fr;column-gap:48px}
+.rows article{padding:18px 0;border-bottom:1px solid var(--rule)}
+.rows h3{font:500 19px/1.25 var(--serif);margin:0}
+.rows .standfirst{font-size:15px;margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.timeline{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;column-gap:48px}
+.timeline li{display:grid;grid-template-columns:86px 1fr;gap:12px;padding:16px 0;border-bottom:1px solid var(--rule)}
+.timeline .badge{margin:2px 0 0;white-space:nowrap;align-self:start;justify-self:start}
+.timeline h3{font:500 18px/1.3 var(--serif);margin:0}
+.src-name{font:500 12.5px/1.2 var(--sans);color:var(--muted);margin-top:5px;display:block}
+.act{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font:400 12.5px/1.3 var(--sans);color:var(--muted)}
+.act a.go{font-weight:600;color:var(--red)}
+.act a.go:hover,.act a.orig:hover{text-decoration:underline}
+.act a.orig{color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+.lg{font:600 9.5px/1 var(--sans);letter-spacing:.04em;color:var(--muted);border:1px solid var(--rule);padding:2px 3px;margin-left:5px;vertical-align:1px}
+details.src li .pw{margin-left:4px}
+details.src em{font-style:normal;color:var(--muted);font-size:11.5px}
+.paywall-block{margin:22px 0 8px;padding:16px 18px 6px;background:var(--soft)}
+.paywall-block h4{font:700 14px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
+.paywall-block h4 small{font:400 12.5px/1.2 var(--sans);text-transform:none;letter-spacing:0;color:var(--muted);margin-left:8px}
+.paylist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;column-gap:40px}
+.paylist li{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.paylist li:last-child,.paylist li:nth-last-child(2):nth-child(odd){border-bottom:0}
+.paylist h3{font:500 16.5px/1.3 var(--serif);margin:0}
+.paylist .pw{align-self:start;margin-top:3px;text-align:center}
+.side li .pw{margin-right:2px}
+.empty{font:italic 400 16px/1.4 var(--serif);color:var(--muted);padding:6px 0 20px}
+
+/* --- footer --- */
+footer{margin-top:40px;padding-bottom:50px;font:400 13px/1.55 var(--sans);color:var(--muted)}
+footer .cols{display:grid;grid-template-columns:2fr 1fr;gap:40px;border-top:1px solid var(--strong);padding-top:22px}
+footer a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+footer .wm{font:700 22px/1 var(--serif);color:var(--ink);margin-bottom:10px}
+
+/* --- archivio --- */
+.arch{list-style:none;padding:0;margin:26px 0;max-width:760px}
+.arch li{display:flex;justify-content:space-between;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--rule)}
+.arch a{font:500 21px/1.2 var(--serif)}
+.arch a:hover{color:var(--red)}
+.arch span{font:400 13px/1 var(--sans);color:var(--muted)}
+
+/* --- responsive --- */
+@media (max-width:1100px){
+  .front{grid-template-columns:1.4fr 1fr}
+  .front>.side{grid-column:1/-1;border-left:0;border-top:1px solid var(--strong);padding:22px 0 0;margin-top:26px;
+               display:grid;grid-template-columns:1fr 1fr;column-gap:40px}
+  .side h4{grid-column:auto}
+  .cards{grid-template-columns:repeat(2,1fr)}
+  .latest-row{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:720px){
+  .wrap{padding:0 18px}
+  .wordmark{font-size:40px}
+  nav.sections{justify-content:flex-start;overflow-x:auto;flex-wrap:nowrap;gap:22px;-webkit-overflow-scrolling:touch;
+               scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 82%,transparent);mask-image:linear-gradient(to right,#000 82%,transparent)}
+  nav.sections a{white-space:nowrap;font-size:12.5px}
+  .front{grid-template-columns:1fr}
+  .front>div,.front>aside{padding:0}
+  .front>.second{border-left:0;border-top:1px solid var(--rule);margin-top:24px;padding-top:22px}
+  .front>.side{display:block}
+  .lead h2{font-size:32px}
+  .second article{grid-template-columns:1fr 38%}
+  .second h3{font-size:21px}
+  .latest-row,.cards,.rows,.timeline,.paylist{grid-template-columns:1fr}
+  .cards{gap:28px}
+  footer .cols{grid-template-columns:1fr;gap:18px}
+}
+"""
+
+
+# ---------------------------------------------------------------------------------------------
+def italian_date(d: date) -> str:
+    return f"{GIORNI[d.weekday()]} {d.day} {MESI[d.month - 1]} {d.year}"
+
+
+class _Ctx:
+    def __init__(self, d: dict):
+        self.tz = ZoneInfo(d["timezone"])
+        self.ref = date.fromisoformat(d["date"])
+
+    def time(self, iso: str, with_day: bool = True) -> str:
+        dt = datetime.fromisoformat(iso).astimezone(self.tz)
+        if dt.date() == self.ref or not with_day:
+            return dt.strftime("%H:%M")
+        if (self.ref - dt.date()).days == 1:
+            return "ieri " + dt.strftime("%H:%M")
+        return dt.strftime("%d/%m %H:%M")
+
+
+def _cov(n: int, cap: int = 8) -> str:
+    bars = "".join('<i class="on"></i>' if i < n else "<i></i>" for i in range(cap))
+    return f'<span class="cov" title="{n} testate">{bars}</span>'
+
+
+def _link(url: str, inner: str, cls: str = "") -> str:
+    c = f' class="{cls}"' if cls else ""
+    return f'<a{c} href="{escape(url)}" target="_blank" rel="noopener">{inner}</a>'
+
+
+def _href(x: dict) -> str:
+    """Link da usare: la traduzione automatica se prevista, altrimenti l'originale."""
+    return x.get("link_tr") or x["link"]
+
+
+def _orig_tip(x: dict, key_t: str = "headline", key_o: str = "headline_orig") -> str:
+    o = x.get(key_o)
+    if o and o != x.get(key_t):
+        return f'{lang_name_cap(x.get("lang", ""))}: {o}'
+    return ""
+
+
+def lang_name_cap(code: str) -> str:
+    from .translate import lang_name
+    return f"Originale in {lang_name(code)}" if code else "Originale"
+
+
+def _hl(st: dict) -> str:
+    tip = _orig_tip(st)
+    t = f' title="{escape(tip)}"' if tip else ""
+    return f'<a href="{escape(_href(st))}" target="_blank" rel="noopener"{t}>{escape(st["headline"])}</a>'
+
+
+def _fig(st: dict) -> str:
+    if not st.get("image"):
+        return ""
+    img = (f'<img src="{escape(st["image"])}" alt="" loading="lazy" referrerpolicy="no-referrer" '
+           f'onerror="var a=this.closest(\'article\');if(a)a.classList.add(\'noimg\');this.parentNode.remove()">')
+    return _link(_href(st), img, "fig")
+
+
+def _meta(st: dict, ctx: _Ctx) -> str:
+    n = st["n_outlets"]
+    first, last = ctx.time(st["first_published"]), ctx.time(st["last_published"])
+    when = first if first == last else f"{first} → {last}"
+    label = "1 testata" if n == 1 else f"{n} testate"
+    return f'<div class="meta">{_cov(n)}<span>{label}</span><span>·</span><span>{when}</span></div>'
+
+
+def _act(st: dict) -> str:
+    """Riga d'azione: dove si legge l'articolo, in che lingua, se è tradotto o a pagamento."""
+    lang = st.get("lang_name") if st.get("lang") else ""
+    if not st.get("readable", True):
+        what = "abbonamento" if st.get("access") == "paywall" else "a pagamento o a consumo"
+        extra = f" · {escape(lang)}" if lang else ""
+        return (f'<div class="act"><span class="pw" title="Articolo {what}">€</span>'
+                f'<span>Solo titolo · {escape(st["outlet"])}{extra}</span></div>')
+    if st.get("link_tr"):
+        return (f'<div class="act">{_link(st["link_tr"], "Leggi in italiano →", "go")}'
+                f'<span>{escape(st["outlet"])} · tradotto {escape(from_lang(st.get("lang", "")))}</span>'
+                f'{_link(st["link"], "originale", "orig")}</div>')
+    return f'<div class="act">{_link(st["link"], "Leggi →", "go")}<span>{escape(st["outlet"])}</span></div>'
+
+
+def _sources(st: dict) -> str:
+    seen, items = set(), []
+    for a in st["articles"]:
+        if a["link"] in seen:
+            continue
+        seen.add(a["link"])
+        lg = f'<span class="lg" title="{escape(a.get("lang_name", ""))}">{escape(a.get("lang", "").upper())}</span>' if a.get("lang") else ""
+        pw = '<span class="pw" title="A pagamento">€</span>' if a.get("paywall") else ""
+        tip = _orig_tip(a, "title", "title_orig")
+        t = f' title="{escape(tip)}"' if tip else ""
+        tr = " · <em>trad.</em>" if a.get("link_tr") else ""
+        items.append(f'<li><b>{escape(a["outlet"])}</b>{lg}{pw} — <a href="{escape(_href(a))}" target="_blank" '
+                     f'rel="noopener"{t}>{escape(a["title"])}</a>{tr}</li>')
+    return f'<details class="src"><summary>Fonti ({len(items)})</summary><ul>{"".join(items)}</ul></details>'
+
+
+def _standfirst(st: dict) -> str:
+    return f'<p class="standfirst">{escape(st["summary"])}</p>' if st.get("summary") else ""
+
+
+def _kicker(st: dict) -> str:
+    """Occhiello: la testata se la storia ha una sola fonte, altrimenti quante testate la coprono."""
+    return st["outlet"] if st["n_outlets"] == 1 else f'{st["n_outlets"]} testate'
+
+
+def _cls(st: dict) -> str:
+    return "" if st.get("image") else ' class="noimg"'
+
+
+def _pw(st: dict) -> str:
+    return "" if st.get("readable", True) else '<span class="pw" title="Solo titolo: articolo a pagamento">€</span> '
+
+
+# --- blocchi ------------------------------------------------------------------------------
+def _lead(st: dict, ctx: _Ctx) -> str:
+    return (f'<div class="lead"><article{_cls(st)}>{_fig(st)}<span class="kicker">{escape(st["_section"])}</span>'
+            f'<h2 class="hl">{_hl(st)}</h2>{_standfirst(st)}'
+            f'{_meta(st, ctx)}{_act(st)}{_sources(st)}</article></div>')
+
+
+def _second(stories: list[dict], ctx: _Ctx) -> str:
+    out = []
+    for st in stories:
+        out.append(f'<article{_cls(st)}><div class="head"><span class="kicker">{escape(st["_section"])}</span>'
+                   f'<h3 class="hl">{_hl(st)}</h3></div>{_fig(st)}'
+                   f'<div class="body">{_standfirst(st)}{_meta(st, ctx)}{_act(st)}{_sources(st)}</div></article>')
+    return f'<div class="second">{"".join(out)}</div>'
+
+
+def _side(brief: list[dict], inst: dict | None, inst_top: list[dict], anchor: bool, ctx: _Ctx) -> str:
+    lis = "".join(
+        f'<li><span class="k">{escape(st["_section"])} · {st["n_outlets"]} testate</span>'
+        f'{_pw(st)}{_hl(st)}</li>' for st in brief
+    )
+    html_ = f'<div><h4>In breve</h4><ul>{lis}</ul></div>' if brief else ""
+    if inst and inst_top:
+        lis = "".join(
+            f'<li>{_pw(st)}{_hl(st)}'
+            f'<span class="when">{escape(st["outlet"])} · {ctx.time(st["last_published"])}</span></li>'
+            for st in inst_top
+        )
+        id_ = f' id="{escape(inst["id"])}"' if anchor else ""
+        html_ += f'<div{id_}><h4>{escape(inst["title"])}</h4><ul>{lis}</ul></div>'
+    return f'<aside class="side">{html_}</aside>'
+
+
+def _latest(stories: list[dict], ctx: _Ctx) -> str:
+    if not stories:
+        return ""
+    items = "".join(
+        f'<article{_cls(st)}>{_fig(st)}<div><span class="badge">{ctx.time(st["last_published"], with_day=False)}</span>'
+        f'<h3 class="hl">{_hl(st)}</h3></div></article>'
+        for st in stories
+    )
+    return f'<section class="latest"><h2 class="strip-title">Ultime ore</h2><div class="latest-row">{items}</div></section>'
+
+
+def _paylist(stories: list[dict], ctx: _Ctx) -> str:
+    """Elenco compatto delle storie leggibili solo nel titolo (articoli a pagamento)."""
+    if not stories:
+        return ""
+    lis = "".join(
+        f'<li><span class="pw">€</span><div><h3 class="hl">{_hl(st)}</h3>'
+        f'<span class="src-name">{escape(st["outlet"])}{" · " + escape(st["lang_name"]) if st.get("lang") else ""}'
+        f' · {st["n_outlets"]} testat{"a" if st["n_outlets"] == 1 else "e"} · {ctx.time(st["last_published"])}</span>'
+        f'</div></li>'
+        for st in stories
+    )
+    return (f'<div class="paywall-block"><h4>Solo titolo <small>articoli a pagamento: il titolo dice già la notizia'
+            f'</small></h4><ul class="paylist">{lis}</ul></div>')
+
+
+def _section(sec: dict, stories: list[dict], ctx: _Ctx) -> str:
+    readable = [s for s in stories if s.get("readable", True)]
+    titles = [s for s in stories if not s.get("readable", True)]
+    order = "per copertura" if sec["rank"] == "coverage" else f'più recenti · ultime {sec.get("window_hours", 30):g} ore'
+    counts = f"{len(readable)} da leggere" + (f" · {len(titles)} solo titolo" if titles else "")
+    head = (f'<h2 class="sec-title" id="{escape(sec["id"])}"><span>{escape(sec["title"])}</span>'
+            f'<small>{counts} · {order}</small></h2>')
+    if not stories:
+        return f'<section class="sec">{head}<p class="empty">Nessun’altra notizia in questa sezione.</p></section>'
+
+    if sec["rank"] == "recency":
+        lis = "".join(
+            f'<li><span class="badge">{ctx.time(st["last_published"])}</span><div>'
+            f'<h3 class="hl">{_hl(st)}</h3>'
+            f'<span class="src-name">{escape(", ".join(dict.fromkeys(a["outlet"] for a in st["articles"])))}'
+            f'{" · " + escape(st["lang_name"]) if st.get("lang") and st.get("lang") != "it" else ""}'
+            f'{" · tradotto" if st.get("link_tr") else ""}</span></div></li>'
+            for st in readable
+        )
+        body = f'<ul class="timeline">{lis}</ul>' if readable else ""
+        return f'<section class="sec">{head}{body}{_paylist(titles, ctx)}</section>'
+
+    cards, rows = readable[:N_CARDS], readable[N_CARDS:]
+    cards_html = "".join(
+        f'<article{_cls(st)}>{_fig(st)}<span class="kicker">{escape(_kicker(st))}</span>'
+        f'<h3 class="hl">{_hl(st)}</h3>{_standfirst(st)}{_meta(st, ctx)}{_act(st)}{_sources(st)}</article>'
+        for st in cards
+    )
+    rows_html = "".join(
+        f'<article><h3 class="hl">{_hl(st)}</h3>{_standfirst(st)}{_meta(st, ctx)}{_act(st)}{_sources(st)}</article>'
+        for st in rows
+    )
+    return (f'<section class="sec">{head}'
+            + (f'<div class="cards">{cards_html}</div>' if cards else "")
+            + (f'<div class="rows">{rows_html}</div>' if rows else "")
+            + _paylist(titles, ctx) + "</section>")
+
+
+def layout(d: dict) -> dict:
+    """Distribuisce le storie tra prima pagina, "In breve", "Ultime ore" e sezioni (ogni storia una volta).
+    Apertura, spalla e "Ultime ore" usano solo storie leggibili; "In breve" (solo titoli) anche quelle a pagamento."""
+    pool = []
+    for sec in d["sections"]:
+        for st in sec["stories"]:
+            st["_section"], st["_sid"] = sec["title"], sec["id"]
+            if sec["rank"] == "coverage":
+                pool.append(st)
+    pool.sort(key=lambda s: s["score"], reverse=True)
+    front = [s for s in pool if s.get("readable", True)][:N_FRONT]
+    used = {id(s) for s in front}
+    brief = [s for s in pool if id(s) not in used][:N_BRIEF]
+    used |= {id(s) for s in brief}
+    rest = [s for s in pool if id(s) not in used and s.get("readable", True)]
+    latest = sorted(rest, key=lambda s: s["last_published"], reverse=True)[:N_LATEST]
+    used |= {id(s) for s in latest}
+    side_id = d.get("sidebar_section")
+    inst = (next((sec for sec in d["sections"] if sec["id"] == side_id), None) if side_id
+            else next((sec for sec in d["sections"] if sec["rank"] == "recency"), None))
+    inst_top = inst["stories"][:N_SIDE_INST] if inst and front else []
+    used |= {id(s) for s in inst_top}
+    sections = [(sec, [s for s in sec["stories"] if id(s) not in used]) for sec in d["sections"]]
+    return {"front": front, "brief": brief, "latest": latest, "inst": inst, "inst_top": inst_top, "sections": sections}
+
+
+# --- pagine -------------------------------------------------------------------------------
+def _wordmark(title: str) -> str:
+    return f'{escape(title)}<span class="dot">.</span>'
+
+
+def _page(title: str, body: str, feed_href: str, prefix: str = "") -> str:
+    return (
+        '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<title>{escape(title)}</title>'
+        f'<link rel="alternate" type="application/atom+xml" title="{escape(title)}" href="{feed_href}">'
+        f'<link rel="preload" href="{prefix}fonts/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>'
+        f'<style>{_font_faces(prefix)}{CSS}</style></head><body>{body}</body></html>'
+    )
+
+
+def _masthead(cfg: Config, d: dict | None, prefix: str, nav: str = "") -> str:
+    day = italian_date(date.fromisoformat(d["date"])).capitalize() if d else ""
+    tagline = ""
+    if d:
+        s = d["stats"]
+        gen = datetime.fromisoformat(d["generated_at"]).astimezone(ZoneInfo(d["timezone"])).strftime("%H:%M")
+        tagline = (f'<p class="tagline">{s["articles"]} articoli da {s["outlets"]} testate nelle ultime '
+                   f'{d["window_hours"]:g} ore → {s["stories_shown"]} storie · aggiornato alle {gen}</p>')
+    return (
+        f'<header class="wrap"><div class="topbar"><span>{day}</span><span>'
+        f'<a href="{prefix}archive/index.html">Archivio</a><a href="{prefix}feed.xml">Feed RSS</a></span></div>'
+        f'<div class="brand"><a class="wordmark" href="{prefix}index.html">{_wordmark(cfg.settings.site_title)}</a>{tagline}</div>'
+        f'{nav}</header>'
+    )
+
+
+def _footer(cfg: Config, d: dict | None, prefix: str) -> str:
+    failed_html = ""
+    if d and d["stats"].get("failed_sources"):
+        items = ", ".join(f'{escape(f["name"])} <span>({escape(f["error"])})</span>' for f in d["stats"]["failed_sources"])
+        failed_html = f"<p><b>Fonti non raggiunte in questo aggiornamento:</b> {items}.</p>"
+    return (
+        f'<footer class="wrap"><div class="cols"><div><div class="wm">{_wordmark(cfg.settings.site_title)}</div>'
+        f'<p>Le storie sono articoli di testate diverse raggruppati per somiglianza del titolo. Ordinamento “per copertura”: '
+        f'Σ testate distinte × peso × 0,5<sup>ore dall’ultimo articolo / {cfg.settings.half_life_hours:g}</sup>. '
+        f'Le tacche rosse indicano quante testate coprono la storia; “Fonti” elenca i titoli originali.</p>{failed_html}</div>'
+        f'<div><p><a href="{prefix}archive/index.html">Archivio dei giorni precedenti</a></p>'
+        f'<p><a href="{prefix}feed.xml">Feed RSS/Atom</a></p></div></div></footer>'
+    )
+
+
+def render_digest_page(d: dict, cfg: Config, prefix: str = "") -> str:
+    ctx = _Ctx(d)
+    lay = layout(d)
+    nav = '<nav class="sections">' + "".join(
+        f'<a href="#{escape(sec["id"])}">{escape(sec["title"])}</a>' for sec in d["sections"]) + "</nav>"
+    inst, inst_top = lay["inst"], lay["inst_top"]
+    # se tutte le notizie istituzionali stanno nella colonna laterale, la sezione in fondo non serve
+    inst_in_side_only = bool(inst) and bool(inst_top) and not dict(
+        (sec["id"], ss) for sec, ss in lay["sections"]).get(inst["id"])
+    main = ""
+    if lay["front"]:
+        main += (f'<section class="front">{_lead(lay["front"][0], ctx)}{_second(lay["front"][1:], ctx)}'
+                 f'{_side(lay["brief"], inst, inst_top, inst_in_side_only, ctx)}</section>')
+    main += _latest(lay["latest"], ctx)
+    main += "".join(_section(sec, stories, ctx) for sec, stories in lay["sections"]
+                    if not (inst_in_side_only and sec is inst))
+    body = _masthead(cfg, d, prefix, nav) + f'<main class="wrap">{main}</main>' + _footer(cfg, d, prefix)
+    return _page(f'{cfg.settings.site_title} — {d["date"]}', body, f"{prefix}feed.xml", prefix)
+
+
+def render_archive_index(digests: list[dict], cfg: Config) -> str:
+    items = "".join(
+        f'<li><a href="{d["date"]}.html">{italian_date(date.fromisoformat(d["date"])).capitalize()}</a>'
+        f'<span>{d["stats"]["stories_shown"]} storie · {d["stats"]["articles"]} articoli</span></li>'
+        for d in digests
+    )
+    nav = '<nav class="sections"><a href="../index.html">Oggi</a><a href="index.html">Archivio</a></nav>'
+    body = (_masthead(cfg, None, "../", nav)
+            + f'<main class="wrap"><h2 class="sec-title" style="margin-top:30px"><span>Archivio</span>'
+              f'<small>{len(digests)} giorni</small></h2><ul class="arch">{items}</ul></main>'
+            + _footer(cfg, None, "../"))
+    return _page(f"{cfg.settings.site_title} — archivio", body, "../feed.xml", "../")
+
+
+def render_atom(digests: list[dict], cfg: Config) -> str:
+    base = cfg.settings.base_url.rstrip("/") + "/" if cfg.settings.base_url else ""
+    feed_id = base + "feed.xml" if base else "urn:personal-newsfeed"
+    updated = digests[0]["generated_at"] if digests else datetime.now().astimezone().isoformat(timespec="seconds")
+    entries = []
+    for d in digests[: cfg.settings.feed_entries]:
+        link = f"{base}archive/{d['date']}.html"
+        title = f"{italian_date(date.fromisoformat(d['date'])).capitalize()} — {d['stats']['stories_shown']} storie"
+        content = ""  # i lettori RSS ignorano i CSS: HTML semplice
+        for sec in d["sections"]:
+            lis = "".join(
+                f'<li><a href="{escape(st["link"])}">{escape(st["headline"])}</a> <small>({st["n_outlets"]} testate)</small></li>'
+                for st in sec["stories"]
+            )
+            content += f"<h3>{escape(sec['title'])}</h3><ol>{lis}</ol>"
+        entries.append(
+            f"<entry><title>{xml_escape(title)}</title><id>urn:personal-newsfeed:digest:{d['date']}</id>"
+            f'<link rel="alternate" href="{xml_escape(link)}"/><updated>{d["generated_at"]}</updated>'
+            f'<content type="html">{xml_escape(content)}</content></entry>'
+        )
+    self_link = f'<link rel="self" href="{xml_escape(base)}feed.xml"/>' if base else ""
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">'
+        f"<title>{xml_escape(cfg.settings.site_title)}</title><id>{xml_escape(feed_id)}</id>"
+        f"<updated>{updated}</updated>{self_link}<author><name>newsfeed</name></author>"
+        + "".join(entries) + "</feed>\n"
+    )
+
+
+def render_site(digests: list[dict], cfg: Config) -> Path:
+    out = cfg.site_dir
+    (out / "archive").mkdir(parents=True, exist_ok=True)
+    shutil.copytree(STATIC / "fonts", out / "fonts", dirs_exist_ok=True)
+    if digests:
+        (out / "index.html").write_text(render_digest_page(digests[0], cfg), encoding="utf-8")
+    for d in digests:
+        (out / "archive" / f"{d['date']}.html").write_text(render_digest_page(d, cfg, prefix="../"), encoding="utf-8")
+    (out / "archive" / "index.html").write_text(render_archive_index(digests, cfg), encoding="utf-8")
+    (out / "feed.xml").write_text(render_atom(digests, cfg), encoding="utf-8")
+    return out

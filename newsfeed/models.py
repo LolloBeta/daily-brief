@@ -1,0 +1,186 @@
+"""Strutture dati e caricamento della configurazione."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+import yaml
+
+
+@dataclass(frozen=True)
+class Source:
+    name: str
+    section: str
+    url: str
+    outlet: str
+    weight: float = 1.0
+    paywall: bool = False
+    lang: str = ""
+    # free = articoli leggibili gratis; partial = paywall a consumo / misto; paywall = abbonamento;
+    # unknown = dipende dall'articolo (aggregatori)
+    access: str = "free"
+    # news       = fonte normale;
+    # support    = feed generalista ("Misto"): conferma la copertura di una storia ma non ne crea una da solo;
+    # aggregator = feed che raccoglie più testate (Google News): la testata di ogni articolo è quella originale.
+    role: str = "news"
+
+
+ROLES = ("news", "support", "aggregator")
+ACCESS = ("free", "partial", "paywall", "unknown")
+
+
+@dataclass(frozen=True)
+class Section:
+    id: str
+    title: str
+    rank: str = "coverage"            # "coverage" | "recency"
+    priority: int = 0                 # spareggio quando una storia è coperta in egual misura da feed di sezioni diverse
+    window_hours: float | None = None # finestra propria (es. analisi: 72 h); default = settings.window_hours
+    max_stories: int | None = None    # default = settings.max_stories_per_section
+
+
+@dataclass
+class Settings:
+    site_title: str = "Daily brief"
+    timezone: str = "Europe/Rome"
+    window_hours: float = 30
+    half_life_hours: float = 12
+    similarity_threshold: float = 0.30
+    cluster_coherence: float = 0.6
+    max_stories_per_section: int = 15
+    retention_days: int = 10
+    feed_entries: int = 14
+    timeout_seconds: float = 20
+    max_workers: int = 16
+    base_url: str = ""
+    sources_file: str = ""            # file YAML con l'elenco delle fonti (generato da `import-sources`)
+    languages: list[str] = field(default_factory=list)  # es. ["en", "it"]; vuoto = tutte
+    sidebar_section: str = ""         # sezione mostrata nella colonna laterale della prima pagina
+    show_images: bool = True
+    exclude_keywords: list[str] = field(default_factory=list)
+    # --- traduzione ---
+    translate: bool = True            # traduce titoli e sommari nella lingua di lettura
+    display_language: str = "it"      # lingua in cui leggere titoli e articoli
+    translate_links: bool = True      # i link agli articoli leggibili aprono la traduzione automatica (Google)
+    keep_original_links_for: list[str] = field(default_factory=list)  # es. ["en"]: link diretti per queste lingue
+    translation_beam_size: int = 2    # qualità/velocità del motore locale (1 = più veloce)
+    deepl_monthly_budget: int = 450_000  # caratteri/mese da usare con DeepL (se c'è la chiave), poi motore locale
+    hide_teaser_titles: bool = True   # nascondi gli articoli a pagamento il cui titolo da solo non dice la notizia
+
+
+@dataclass
+class Config:
+    settings: Settings
+    sections: list[Section]
+    sources: list[Source]
+    root: Path  # cartella del file di configurazione: tutti i percorsi sono relativi a questa
+
+    @property
+    def db_path(self) -> Path:
+        return self.root / "data" / "news.db"
+
+    @property
+    def models_dir(self) -> Path:
+        return self.root / "models"
+
+    @property
+    def archive_dir(self) -> Path:
+        return self.root / "archive"
+
+    @property
+    def site_dir(self) -> Path:
+        return self.root / "site"
+
+    def section_ids(self) -> list[str]:
+        return [s.id for s in self.sections]
+
+    def section(self, sid: str) -> Section:
+        return next(s for s in self.sections if s.id == sid)
+
+    def window(self, sid: str) -> float:
+        w = self.section(sid).window_hours if sid in self.section_ids() else None
+        return w or self.settings.window_hours
+
+    def max_stories(self, sid: str) -> int:
+        return self.section(sid).max_stories or self.settings.max_stories_per_section
+
+
+@dataclass
+class Article:
+    source: str
+    outlet: str
+    section: str
+    title: str
+    link: str
+    summary: str
+    published: datetime | None  # UTC, timezone-aware; None se il feed non la fornisce
+    weight: float = 1.0
+    paywall: bool = False
+    image: str | None = None  # URL dell'immagine fornita dal feed (se presente)
+    role: str = "news"
+    lang: str = ""
+    access: str = "free"
+    title_en: str | None = None  # traduzione inglese del titolo, usata solo per il raggruppamento
+
+
+def load_config(path: str | Path) -> Config:
+    path = Path(path).resolve()
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+    known = set(Settings.__dataclass_fields__)
+    s_raw = raw.get("settings") or {}
+    unknown = set(s_raw) - known
+    if unknown:
+        raise ValueError(f"Impostazioni sconosciute in {path.name}: {sorted(unknown)}")
+    settings = Settings(**s_raw)
+
+    sections = [Section(**s) for s in raw.get("sections") or []]
+    if not sections:
+        raise ValueError("La configurazione deve definire almeno una sezione.")
+    ids = {s.id for s in sections}
+    for s in sections:
+        if s.rank not in ("coverage", "recency"):
+            raise ValueError(f"Sezione {s.id}: rank deve essere 'coverage' o 'recency'.")
+
+    items = list(raw.get("sources") or [])
+    if settings.sources_file:
+        sf = path.parent / settings.sources_file
+        items = list((yaml.safe_load(sf.read_text(encoding="utf-8")) or {}).get("sources") or []) + items
+    langs = {l.lower() for l in settings.languages}
+
+    sources = []
+    for item in items:
+        if item.get("enabled") is False:
+            continue
+        if item.get("section") not in ids:
+            raise ValueError(f"Fonte {item.get('name')!r}: sezione {item.get('section')!r} non definita.")
+        role = item.get("role", "news")
+        if role not in ROLES:
+            raise ValueError(f"Fonte {item.get('name')!r}: role deve essere uno di {ROLES}.")
+        lang = str(item.get("lang", "")).lower()
+        access = item.get("access") or ("paywall" if item.get("paywall") else "free")
+        if access not in ACCESS:
+            raise ValueError(f"Fonte {item.get('name')!r}: access deve essere uno di {ACCESS}.")
+        if langs and lang and not (set(lang.split("/")) & langs):
+            continue
+        sources.append(
+            Source(
+                name=item["name"],
+                section=item["section"],
+                url=item["url"],
+                outlet=item.get("outlet") or item["name"],
+                weight=float(item.get("weight", 1.0)),
+                paywall=access == "paywall",
+                lang=lang,
+                role=role,
+                access=access,
+            )
+        )
+    names = [s.name for s in sources]
+    dup = {n for n in names if names.count(n) > 1}
+    if dup:
+        raise ValueError(f"Nomi delle fonti duplicati nella configurazione: {sorted(dup)}")
+    if settings.sidebar_section and settings.sidebar_section not in ids:
+        raise ValueError(f"sidebar_section {settings.sidebar_section!r} non è una sezione definita.")
+    return Config(settings=settings, sections=sections, sources=sources, root=path.parent)
