@@ -103,3 +103,13 @@ sources:
   - {name: "Il Sole 24 Ore — Italia", outlet: "Il Sole 24 Ore", section: geopolitica, lang: "it", access: partial, url: "https://www.ilsole24ore.com/rss/italia.xml"}
   - {name: "Corriere della Sera — Politica", outlet: "Corriere della Sera", section: geopolitica, lang: "it", access: partial, url: "https://www.corriere.it/dynamic-feed/rss/section/Politica.xml"}
   - {name: "la Repubblica — Politica", outlet: "la Repubblica", section: geopolitica, lang: "it", access: partial, url: "https://www.repubblica.it/rss/politica/rss2.0.xml"}
+  # agenzie e tg (verificati): notizie gratuite
+  - {name: "AGI — Politica", outlet: "AGI", section: geopolitica, lang: "it", access: free, url: "https://www.agi.it/politica/rss"}
+  - {name: "Adnkronos — Politica", outlet: "Adnkronos", section: geopolitica, lang: "it", access: free, url: "https://www.adnkronos.com/RSS_Politica.xml"}
+  - {name: "Sky TG24 — Politica", outlet: "Sky TG24", section: geopolitica, lang: "it", access: free, url: "https://tg24.sky.it/rss/tg24_politica.xml"}
+  # generalisti (verificati): cronaca e commento mescolati, confermano la copertura ma non creano storie da soli
+  - {name: "Open", outlet: "Open", section: geopolitica, role: support, lang: "it", access: free, weight: 0.7, url: "https://www.open.online/feed/"}
+  - {name: "Linkiesta", outlet: "Linkiesta", section: geopolitica, role: support, lang: "it", access: free, weight: 0.7, url: "https://www.linkiesta.it/feed/"}
+  # sondaggi e dati sulla politica italiana (verificati)
+  - {name: "YouTrend", outlet: "YouTrend", section: analisi, lang: "it", access: free, url: "https://www.youtrend.it/feed/"}
+  - {name: "Openpolis", outlet: "Openpolis", section: analisi, lang: "it", access: free, url: "https://www.openpolis.it/feed/"}
