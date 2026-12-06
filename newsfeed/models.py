@@ -74,7 +74,14 @@ class Settings:
     # --- lettura nel sito ---
     site_password_env: str = "SITE_PASSWORD"  # variabile d'ambiente / secret con la password del sito
     full_text: bool = True            # con password: testo completo degli articoli gratuiti dentro il sito
-    full_text_max: int = 250          # pagine di articoli scaricate per giro (le altre al giro dopo)
+    full_text_max: int = 400          # pagine di articoli scaricate per giro (le altre al giro dopo)
+    lead_candidates: int = 3          # altre testate della stessa storia di cui misurare il testo (scelta della fonte)
+    short_story_chars: int = 2500     # lunghezza media sotto cui una storia è "breve" (lancio d'agenzia, ~400 parole)
+    reports_section: str = "dati"     # dove vanno paper, report e statistiche di banche centrali e agenzie
+    reports_from: list[str] = field(default_factory=lambda: ["istituzioni"])  # sezioni da cui spostarli
+    report_sources: list[str] = field(default_factory=list)  # fonti che pubblicano solo report (nome, anche parziale)
+    pdf_max_mb: float = 15            # PDF più grandi non vengono scaricati
+    pdf_max_pages: int = 20           # pagine lette per la sintesi
     library_per_day: int = 50         # pagine di sezione: max storie per sezione e per giorno (ultimi retention_days)
     section_page_size: int = 30       # storie per pagina nelle pagine di sezione
     translation_engine: str = "nllb"  # "nllb" (consigliato) o "argos"
@@ -142,6 +149,7 @@ class Article:
     access: str = "free"
     title_en: str | None = None  # traduzione inglese del titolo, usata solo per il raggruppamento
     content: str = ""            # testo completo se il feed lo include (paragrafi separati da riga vuota)
+    kind: str | None = None      # "report" (paper, rapporti) | "dati" (statistiche) | None (notizia); non salvato
 
 
 def load_config(path: str | Path) -> Config:

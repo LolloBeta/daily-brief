@@ -8,3 +8,4 @@ sacremoses>=0.0.53,<0.2
 trafilatura>=2.0,<3
 cryptography>=42
 tzdata; platform_system == "Windows"
+pypdf>=4,<7

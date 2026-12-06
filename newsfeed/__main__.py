@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .digest import build_digest, build_library, load_digests, save_digest
+from .classify import load_profiles
 from .pages import build_pages
 from .fetch import fetch_all
 from .models import load_config
@@ -65,13 +66,12 @@ def cmd_build(cfg, failed: list[dict] | None = None) -> Path:
                                     deepl_budget=s.deepl_monthly_budget, engine=s.translation_engine,
                                     time_budget=s.translation_time_budget)
         t0 = time.monotonic()
-        digest = build_digest(cfg, articles, failed, now, translator)   # prima pagina: priorità massima
+        profiles = load_profiles(store.conn, articles)  # lunghezza ed editoriali dei testi già scaricati
+        digest = build_digest(cfg, articles, failed, now, translator, profiles)   # prima pagina: priorità massima
         t1 = time.monotonic()
-        library = build_library(cfg, articles, now, translator)        # pagine di sezione, ultimi giorni
+        library = build_library(cfg, articles, now, translator, profiles)        # pagine di sezione, ultimi giorni
         log.info("Prima pagina %.0fs · archivio di sezione %d storie in %.0fs", t1 - t0,
                  sum(len(v) for v in library.values()), time.monotonic() - t1)
-        path = save_digest(digest, cfg.archive_dir)
-        digests = load_digests(cfg.archive_dir)
 
         # Sito protetto da password → ogni storia ha la sua pagina interna con il testo (quando disponibile).
         # Senza password il sito resta pubblico e il testo degli articoli NON viene mai scaricato né pubblicato.
@@ -86,11 +86,15 @@ def cmd_build(cfg, failed: list[dict] | None = None) -> Path:
                 rest = sorted(((st["day"], -order[sid], -i, st) for sid, items in library.items()
                                for i, st in enumerate(items)), key=lambda x: x[:3], reverse=True)
                 by_link = {a.link: a for a in articles}
-                pages = build_pages(cfg, store.conn, translator, front + [x[3] for x in rest], by_link, now)
+                pages = build_pages(cfg, store.conn, translator, front + [x[3] for x in rest], by_link, now,
+                                    profiles)
                 log.info("Pagine interne pronte in %.0fs", time.monotonic() - t0)
         elif s.full_text:
             log.warning("%s non impostata: sito pubblico, gli articoli si aprono sul sito della testata",
                         s.site_password_env)
+        # salvato dopo le pagine interne: la scelta della fonte può cambiare dopo aver misurato i testi
+        path = save_digest(digest, cfg.archive_dir)
+        digests = load_digests(cfg.archive_dir)
         if translator:
             log.info("Traduzioni: %s%s", {k: v for k, v in translator.stats.items() if v},
                      "" if not translator.unavailable else f" · non disponibili: {translator.unavailable}")

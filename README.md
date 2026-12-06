@@ -222,6 +222,29 @@ nel database: un titolo già visto non viene ritradotto.
 - Alcune testate (es. France 24, alcuni siti russi) bloccano i programmi automatici o lo chiedono con robots.txt: per
   quelle il testo completo nel sito non è possibile senza aggirare il blocco, cosa che il programma non fa.
 
+## 3sexies. Report, fonte più completa, editoriali
+
+- **Report e statistiche → sezione Dati.** Paper, rapporti e bollettini di banche centrali e agenzie (riconosciuti
+  dalla fonte in `report_sources`, dall'indirizzo — `/working-paper/`, `.pdf`, `/publications/` — o dal titolo —
+  "Working Paper", "Bollettino", "Monatsbericht"…) escono da "Banche centrali" e vanno in "Dati e statistiche" con
+  l'etichetta **Analisi**; i comunicati statistici hanno l'etichetta **Dati**. In "Banche centrali" restano
+  decisioni, comunicati e discorsi. Avvisi di routine (concorsi, cambi di riferimento, autorizzazioni a fusioni)
+  vengono scartati.
+- **Sintesi dai PDF.** Per i report la pagina interna mostra l'abstract o la sezione "Sintesi / Key findings /
+  Zusammenfassung…" del PDF (o i primi paragrafi veri, saltando copertina, avvertenze, JEL), tradotta, con l'avviso
+  che non è il testo integrale. Al massimo `pdf_max_mb` (15) MB e `pdf_max_pages` (20) pagine lette; robots.txt
+  rispettato. Se la pagina del report è solo una scheda, si segue il PDF collegato dallo stesso sito.
+- **Fonte più completa.** Per le storie con più testate si misura il testo di altre `lead_candidates` (3) testate
+  gratuite. Una fonte diventa la principale se è almeno 1,5 volte (e 1500 caratteri) più lunga di quella di default,
+  o se è l'unica leggibile nel sito; italiano e inglese hanno un vantaggio (×1,25 e ×1,1). La pagina lo dice.
+- **Tipo di storia** (occhiello): *Breve* se la media dei testi è sotto `short_story_chars` (2500 caratteri, ~400
+  parole: va bene il lancio d'agenzia), *Approfondimento* se il testo principale è lungo, *Commento* se è un
+  editoriale, *Analisi*/*Dati* per i report. Tempo di lettura a ~200 parole/minuto.
+- **Editoriali**: indirizzo o titolo (/opinion/, /commento/, "Kommentar"…) oppure analisi del testo (en, it, de, fr,
+  es; ≥250 parole): prima persona + 1,5 × espressioni prescrittive + 2 × domande − verbi di attribuzione, per 1000
+  parole, escluse le citazioni; soglia 8. Un editoriale non diventa la fonte di una notizia. Il log di ogni giro
+  riporta la distribuzione dei punteggi ("Punteggio editoriale…") per tarare la soglia.
+
 ## 3quater. Lettura nel sito
 
 Attiva solo con `SITE_PASSWORD` (passo 7). Per ogni storia leggibile in pagina (fino a `full_text_max`, 80):
@@ -367,12 +390,13 @@ newsfeed/
   importer.py                foglio Excel → sources.yaml
   translate.py               traduzione (Argos locale, DeepL facoltativo), cache, link Google Traduttore
   fulltext.py                testo completo degli articoli gratuiti (robots.txt, trafilatura, cache)
+  classify.py                report → Dati, editoriali, fonte più completa, tipo di storia
   pages.py                   pagine interne: testo dal feed o dalla pagina, oppure sommario con il motivo
   crypto.py                  cifratura delle pagine e pagina di accesso con password
   vendor/apply_bpe.py        tokenizzatore BPE per alcuni modelli Argos (licenza MIT)
   static/fonts/              font incluse e licenze
 .github/workflows/           esecuzione pianificata + GitHub Pages
-tests/test_pipeline.py       38 test (pytest; uno apre il sito cifrato in un browser vero, se c'è playwright)
+tests/test_pipeline.py       38 test + tests/test_classify.py 6 (pytest; uno apre il sito cifrato in un browser vero, se c'è playwright)
 ```
 
 Test: `pip install pytest && python -m pytest -q`.

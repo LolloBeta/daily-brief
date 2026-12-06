@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from .classify import KIND_LABELS, Profile, better_lead, route_institutional, story_kind
 from .cluster import Story, build_stories, tokenize
 from .models import Article, Config
 from .translate import Translator, lang_name, translated_link
@@ -61,15 +62,36 @@ def _readable(st: Story) -> bool:
     return any(a.access == "free" for a in st.articles)
 
 
-def _lead(st: Story, display: str) -> Article:
+def lead_pool(articles, display: str) -> list:
+    """Articoli gratuiti nell'ordine di preferenza di default (testata principale, lingua di lettura, inglese, peso,
+    il primo uscito). Funziona sia con Article sia con i dizionari del digest."""
+    def g(a, k, d=None):
+        return a.get(k, d) if isinstance(a, dict) else getattr(a, k, d)
+
+    def lang_pref(a):
+        return 2 if g(a, "lang") == display else 1 if g(a, "lang") in ("en", "") else 0
+
+    pool = [a for a in articles if g(a, "access") == "free"]
+    return sorted(pool, key=lambda a: (g(a, "role", "news") == "news", lang_pref(a), g(a, "weight", 1.0),
+                                       -_ts(g(a, "published"))), reverse=True)
+
+
+def _ts(p) -> float:
+    if isinstance(p, str):
+        return datetime.fromisoformat(p).timestamp()
+    return p.timestamp() if p else 0.0
+
+
+def _lead(st: Story, display: str, profiles: dict[str, Profile] | None = None) -> Article:
     """Articolo da mostrare e linkare: per le storie leggibili il migliore gratuito (preferendo la lingua di
-    lettura, poi l'inglese); per quelle solo titolo il titolo più informativo."""
+    lettura, poi l'inglese), sostituito dalla fonte più completa se i testi misurati lo giustificano
+    (classify.better_lead); per quelle solo titolo il titolo più informativo."""
     def lang_pref(a):
         return 2 if a.lang == display else 1 if a.lang in ("en", "") else 0
 
     if _readable(st):
-        pool = [a for a in st.articles if a.access == "free"]
-        return max(pool, key=lambda a: (a.role == "news", lang_pref(a), a.weight, -a.published.timestamp()))
+        pool = lead_pool(st.articles, display)
+        return better_lead(pool[0], pool, profiles) if profiles else pool[0]
     return max(st.articles, key=lambda a: (is_informative(a.title_en or a.title),
                                            len(tokenize(a.title_en or a.title)) >= 6, lang_pref(a), a.weight))
 
@@ -130,8 +152,11 @@ def _translate_display(stories: list[tuple[Story, Article]], cfg: Config, tr: Tr
     return out
 
 
-def _story_to_dict(st: Story, lead: Article, cfg: Config, tl: dict) -> dict:
+def _story_to_dict(st: Story, lead: Article, cfg: Config, tl: dict, profiles: dict[str, Profile] | None = None
+                   ) -> dict:
     target = cfg.settings.display_language
+    profiles = profiles or {}
+    kind, chars, avg = story_kind(st.articles, lead, profiles, cfg.settings.short_story_chars)
 
     def show(a: Article, text: str) -> str:
         return tl.get((a.lang, text), text) if a.lang and a.lang != target else text
@@ -152,6 +177,10 @@ def _story_to_dict(st: Story, lead: Article, cfg: Config, tl: dict) -> dict:
         "access": best_access,
         "image": (st.image if lead.image is None else lead.image) if cfg.settings.show_images else None,
         "summary": show(summary_src, summary_src.summary) if summary_src.summary else "",
+        "kind": kind,
+        "kind_label": KIND_LABELS.get(kind or ""),
+        "chars": chars,
+        "avg_chars": avg,
         "score": round(st.score, 3),
         "n_outlets": len(st.outlets),
         "first_published": st.first_published.isoformat(),
@@ -160,14 +189,25 @@ def _story_to_dict(st: Story, lead: Article, cfg: Config, tl: dict) -> dict:
             {"source": a.source, "outlet": a.outlet, "title": show(a, a.title), "title_orig": a.title,
              "lang": a.lang, "lang_name": lang_name(a.lang), "access": a.access, "paywall": a.access != "free",
              "link": a.link, "link_tr": _link_tr(a, cfg), "published": a.published.isoformat(),
+             "role": a.role, "weight": a.weight, "image": a.image, "kind": a.kind,
+             "chars": profiles[a.link].chars if a.link in profiles else None,
+             "editorial": profiles[a.link].editorial if a.link in profiles else None,
              "summary": (show(a, a.summary) if a.summary else "")[:400]}
             for a in st.articles[:40]
         ],
     }
 
 
+def _route(cfg: Config, articles: list[Article]) -> list[Article]:
+    s = cfg.settings
+    known = set(cfg.section_ids())
+    if s.reports_section not in known:
+        return articles
+    return route_institutional(articles, set(s.reports_from) & known, s.reports_section, s.report_sources)
+
+
 def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict], now: datetime | None = None,
-                 translator: Translator | None = None) -> dict:
+                 translator: Translator | None = None, profiles: dict[str, Profile] | None = None) -> dict:
     s = cfg.settings
     now = now or datetime.now(timezone.utc)
     known = set(cfg.section_ids())
@@ -178,7 +218,7 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
 
     if translator is not None:
         _pivot_titles(articles, translator)
-    articles = [a for a in articles if not _is_junk(a)]
+    articles = _route(cfg, [a for a in articles if not _is_junk(a)])
 
     def keep(st: Story) -> bool:
         # storie leggibili: sempre; solo titolo: solo se almeno un titolo dice la notizia da solo
@@ -194,7 +234,7 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
         keep=keep,
         max_per_outlet={sid: cfg.max_per_outlet(sid) for sid in known},
     )
-    leads = {id(st): _lead(st, s.display_language) for v in by_section.values() for st in v}
+    leads = {id(st): _lead(st, s.display_language, profiles) for v in by_section.values() for st in v}
     pairs = [(st, leads[id(st)]) for v in by_section.values() for st in v]
     tl = _translate_display(pairs, cfg, translator) if s.translate else {}
 
@@ -220,14 +260,14 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
         "sidebar_section": s.sidebar_section,
         "sections": [
             {"id": sec.id, "title": sec.title, "rank": sec.rank, "window_hours": cfg.window(sec.id),
-             "stories": [_story_to_dict(st, leads[id(st)], cfg, tl) for st in by_section[sec.id]]}
+             "stories": [_story_to_dict(st, leads[id(st)], cfg, tl, profiles) for st in by_section[sec.id]]}
             for sec in cfg.sections
         ],
     }
 
 
-def build_library(cfg: Config, articles: list[Article], now: datetime, translator: Translator | None = None
-                  ) -> dict[str, list[dict]]:
+def build_library(cfg: Config, articles: list[Article], now: datetime, translator: Translator | None = None,
+                  profiles: dict[str, Profile] | None = None) -> dict[str, list[dict]]:
     """Tutte le storie degli ultimi `retention_days` giorni, sezione per sezione, giorno per giorno (dal più
     recente). Ogni giorno è raggruppato a parte; entro il giorno l'ordine è quello della sezione (copertura o
     orario). Al massimo `library_per_day` storie per sezione e giorno."""
@@ -239,7 +279,7 @@ def build_library(cfg: Config, articles: list[Article], now: datetime, translato
     arts = _filter(arts, s.exclude_keywords)
     if translator is not None:
         _pivot_titles(arts, translator, cached_only=True)  # la finestra recente è già tradotta
-    arts = [a for a in arts if not _is_junk(a)]
+    arts = _route(cfg, [a for a in arts if not _is_junk(a)])
 
     def keep(st: Story) -> bool:
         return (not s.hide_teaser_titles or _readable(st)
@@ -260,10 +300,10 @@ def build_library(cfg: Config, articles: list[Article], now: datetime, translato
         )
         for sid, stories in by_section.items():
             for st in stories:
-                lib[sid].append((day, st, _lead(st, s.display_language)))
+                lib[sid].append((day, st, _lead(st, s.display_language, profiles)))
     pairs = [(st, lead) for items in lib.values() for _, st, lead in items]
     tl = _translate_display(pairs, cfg, translator, quality=False) if s.translate else {}
-    return {sid: [dict(_story_to_dict(st, lead, cfg, tl), day=day.isoformat()) for day, st, lead in items]
+    return {sid: [dict(_story_to_dict(st, lead, cfg, tl, profiles), day=day.isoformat()) for day, st, lead in items]
             for sid, items in lib.items()}
 
 

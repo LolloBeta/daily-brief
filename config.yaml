@@ -25,7 +25,28 @@ settings:
   base_url: "https://LolloBeta.github.io/daily-brief/"                # es. "https://tuonome.github.io/newsfeed/" (serve per i link assoluti nel feed Atom)
   translation_engine: "nllb"  # "nllb" (NLLB-200 di Meta, consigliato) o "argos" (più leggero, meno preciso)
   translation_time_budget: 1800  # secondi di traduzione per giro al massimo; il resto al giro successivo
-  full_text_max: 250          # pagine di articoli scaricate per giro (sito con password)
+  full_text_max: 400          # pagine di articoli scaricate per giro (sito con password)
+  # Scelta della fonte: per le storie con più testate si misura il testo di altre N testate gratuite; se una è
+  # molto più completa (≥1,5 volte e ≥1500 caratteri in più) diventa la fonte principale. Media sotto
+  # short_story_chars → storia "Breve" (lancio d'agenzia): va bene ANSA o simili.
+  lead_candidates: 3
+  short_story_chars: 2500
+  # Paper, report e statistiche di banche centrali e agenzie → sezione Dati, etichetta "Analisi", sintesi dal PDF.
+  reports_section: dati
+  reports_from: [istituzioni]
+  report_sources:             # fonti che pubblicano solo paper/report (basta una parte del nome)
+    - "BIS — Working paper"
+    - "Bundesbank — Discussion papers"
+    - "Bank of England — Publications"
+    - "Federal Reserve — FEDS Notes"
+    - "BCE — Publications"
+    - "BCE — Working papers"
+    - "Bank of Canada — Staff research"
+    - "Bank of Japan — Statistiche"
+    - "NY Fed"
+    - "St. Louis Fed"
+  pdf_max_mb: 15
+  pdf_max_pages: 20
   deepl_scope: "headlines"    # con DeepL: "headlines" (sta nel piano gratuito) o "headlines+summaries"
   show_images: true           # mostra le immagini fornite dai feed (false = layout solo testo)
   exclude_keywords: []        # es. ["calcio", "serie a", "royal family"] — confronto case-insensitive sul titolo

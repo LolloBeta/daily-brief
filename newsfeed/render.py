@@ -341,7 +341,7 @@ def _act(st: dict) -> str:
     if st.get("_page"):
         tr = f" · tradotto {escape(from_lang(st['lang']))}" if st.get("lang") not in ("", "it", None) else ""
         return (f'<div class="act"><a class="go" href="{escape(st["_page"])}">Leggi nel sito →</a>'
-                f'<span>{escape(st["outlet"])}{tr}</span>{_link(st["link"], "originale", "orig")}</div>')
+                f'<span>{escape(st["outlet"])}{tr}{_mins(st)}</span>{_link(st["link"], "originale", "orig")}</div>')
     if st.get("link_tr"):
         return (f'<div class="act">{_link(st["link_tr"], "Leggi in italiano →", "go")}'
                 f'<span>{escape(st["outlet"])} · tradotto {escape(from_lang(st.get("lang", "")))}</span>'
@@ -370,8 +370,20 @@ def _standfirst(st: dict) -> str:
 
 
 def _kicker(st: dict) -> str:
-    """Occhiello: la testata se la storia ha una sola fonte, altrimenti quante testate la coprono."""
-    return st["outlet"] if st["n_outlets"] == 1 else f'{st["n_outlets"]} testate'
+    """Occhiello: tipo (Analisi, Commento, Breve…) e la testata se la storia ha una sola fonte, altrimenti quante
+    testate la coprono."""
+    base = st["outlet"] if st["n_outlets"] == 1 else f'{st["n_outlets"]} testate'
+    return f'{st["kind_label"]} · {base}' if st.get("kind_label") else base
+
+
+def _sec_kicker(st: dict) -> str:
+    return f'{st["_section"]} · {st["kind_label"]}' if st.get("kind_label") else st["_section"]
+
+
+def _mins(st: dict) -> str:
+    from .classify import reading_minutes
+    m = reading_minutes(st.get("chars"))
+    return f" · {m} min" if m else ""
 
 
 def _cls(st: dict) -> str:
@@ -384,7 +396,7 @@ def _pw(st: dict) -> str:
 
 # --- blocchi ------------------------------------------------------------------------------
 def _lead(st: dict, ctx: _Ctx) -> str:
-    return (f'<div class="lead"><article{_cls(st)}>{_fig(st)}<span class="kicker">{escape(st["_section"])}</span>'
+    return (f'<div class="lead"><article{_cls(st)}>{_fig(st)}<span class="kicker">{escape(_sec_kicker(st))}</span>'
             f'<h2 class="hl">{_hl(st)}</h2>{_standfirst(st)}'
             f'{_meta(st, ctx)}{_act(st)}{_sources(st)}</article></div>')
 
@@ -392,7 +404,7 @@ def _lead(st: dict, ctx: _Ctx) -> str:
 def _second(stories: list[dict], ctx: _Ctx) -> str:
     out = []
     for st in stories:
-        out.append(f'<article{_cls(st)}><div class="head"><span class="kicker">{escape(st["_section"])}</span>'
+        out.append(f'<article{_cls(st)}><div class="head"><span class="kicker">{escape(_sec_kicker(st))}</span>'
                    f'<h3 class="hl">{_hl(st)}</h3></div>{_fig(st)}'
                    f'<div class="body">{_standfirst(st)}{_meta(st, ctx)}{_act(st)}{_sources(st)}</div></article>')
     return f'<div class="second">{"".join(out)}</div>'
@@ -457,7 +469,8 @@ def _section(sec: dict, stories: list[dict], ctx: _Ctx) -> str:
         lis = "".join(
             f'<li><span class="badge">{ctx.time(st["last_published"])}</span><div>'
             f'<h3 class="hl">{_hl(st)}</h3>'
-            f'<span class="src-name">{escape(", ".join(dict.fromkeys(a["outlet"] for a in st["articles"])))}'
+            f'<span class="src-name">{escape(st["kind_label"] + " · ") if st.get("kind_label") else ""}'
+            f'{escape(", ".join(dict.fromkeys(a["outlet"] for a in st["articles"])))}'
             f'{" · " + escape(st["lang_name"]) if st.get("lang") and st.get("lang") != "it" else ""}'
             f'{" · tradotto" if st.get("link_tr") else ""}</span></div></li>'
             for st in readable
@@ -722,7 +735,11 @@ def render_article_page(st: dict, d: dict, view: dict, cfg: Config, pages: dict 
     when = ctx.time(st["last_published"])
     tr_link = st.get("link_tr") or (_translated_link_safe(st["link"], lang, target) if foreign else "")
 
+    from .classify import reading_minutes
     byline = [f'<span><b>{escape(st["outlet"])}</b></span>', f'<span>{escape(when)}</span>']
+    mins = reading_minutes(sum(len(t) for _, t in blocks)) if blocks else None
+    if mins and view.get("source") != "pdf":
+        byline.append(f'<span>{mins} min di lettura</span>')
     if st.get("n_outlets", 1) > 1:
         byline.append(f'<span>{st["n_outlets"]} testate</span>')
     if translated:
@@ -737,6 +754,11 @@ def render_article_page(st: dict, d: dict, view: dict, cfg: Config, pages: dict 
            if image and cfg.settings.show_images else "")
 
     body, switch = [], ""
+    if blocks and view.get("source") == "pdf":
+        n = view.get("pdf_pages")
+        body.append(f'<div class="unavail"><p><b>Analisi</b> — sintesi estratta automaticamente dal documento PDF'
+                    f'{f" ({n} pagine)" if n else ""}: abstract o punti principali, non il testo integrale. '
+                    f'{_link(st["link"], "Documento originale ↗")}</p></div>')
     if blocks:
         if foreign and not translated:
             body.append('<p class="pending">Traduzione del testo in arrivo al prossimo aggiornamento: '
@@ -772,6 +794,9 @@ def render_article_page(st: dict, d: dict, view: dict, cfg: Config, pages: dict 
             tgt = "" if pages and pid in pages else ' target="_blank" rel="noopener"'
             lg = f'<span>{escape(a.get("lang_name", ""))}</span>' if a.get("lang") not in ("", target, None) else ""
             pw = " · €" if a.get("paywall") else ""
+            m = reading_minutes(a.get("chars"))
+            info = (" · commento" if a.get("editorial") else "") + (f" · {m} min" if m else "")
+            lg += f'<span>{escape(info.lstrip(" ·"))}</span>' if info else ""
             items.append(f'<div class="o"><span class="src">{escape(a["outlet"])}{pw}{lg}</span>'
                          f'<h4><a href="{escape(href)}"{tgt}>{escape(a["title"])}</a></h4>'
                          + (f'<p>{escape(a["summary"])}</p>' if a.get("summary") else "") + '</div>')
@@ -781,14 +806,19 @@ def render_article_page(st: dict, d: dict, view: dict, cfg: Config, pages: dict 
 
     note = (f'<div class="note">Fonte: <b>{escape(st["outlet"])}</b>'
             f'{", in " + escape(lang_name(lang)) if lang else ""} — {_link(st["link"], "articolo originale")}. '
-            + ("Testo " + ("dal feed della testata" if view.get("source") == "feed" else "estratto dalla pagina originale")
+            + ("Testo " + ("dal feed della testata" if view.get("source") == "feed" else
+                           "riassunto dal PDF originale" if view.get("source") == "pdf" else
+                           "estratto dalla pagina originale")
                + (" e tradotto automaticamente: può contenere errori; per i passaggi importanti usa “Mostra originale”. "
                   if translated else ". ") if blocks else "")
+            + (f"Scelta come fonte principale perché è il resoconto più completo fra le {st.get('n_outlets')} "
+               "testate che riportano la storia. " if st.get("lead_switched") else "")
             + "Copia privata per uso personale.</div>")
 
     sid = st.get("_sid", "")
     head_nav = _nav(cfg, prefix, sid)
-    main = (f'<article class="art"><span class="kicker">{escape(st.get("_section", ""))}</span>'
+    kick = st.get("_section", "") + (f' · {st["kind_label"]}' if st.get("kind_label") else "")
+    main = (f'<article class="art"><span class="kicker">{escape(kick)}</span>'
             f'<h1>{escape(st["headline"])}</h1>'
             + (f'<p class="catenaccio">{escape(st["summary"])}</p>' if st.get("summary") else "")
             + f'<div class="byline">{"".join(byline)}</div>{fig}{switch}<div class="body">{"".join(body)}</div>'
