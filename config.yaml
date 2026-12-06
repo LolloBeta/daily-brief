@@ -14,12 +14,14 @@ settings:
   similarity_threshold: 0.30  # soglia di similarità (coseno, token pesati IDF) per unire due articoli nella stessa storia
   cluster_coherence: 0.6      # controllo anti-"catena": più alto = gruppi più stretti (vedi README)
   max_stories_per_section: 15
+  max_per_outlet_recency: 3   # analisi/istituzioni/dati: al massimo 3 voci della stessa fonte (es. NBER, FMI)
   sidebar_section: istituzioni  # sezione mostrata nella colonna laterale della prima pagina
   retention_days: 10          # quanti giorni di articoli tenere nel database locale
   feed_entries: 14            # quanti digest giornalieri includere nel feed Atom
   timeout_seconds: 20
   max_workers: 16             # feed scaricati in parallelo
   base_url: "https://LolloBeta.github.io/daily-brief/"                # es. "https://tuonome.github.io/newsfeed/" (serve per i link assoluti nel feed Atom)
+  deepl_scope: "headlines"    # con DeepL: "headlines" (sta nel piano gratuito) o "headlines+summaries"
   show_images: true           # mostra le immagini fornite dai feed (false = layout solo testo)
   exclude_keywords: []        # es. ["calcio", "serie a", "royal family"] — confronto case-insensitive sul titolo
 

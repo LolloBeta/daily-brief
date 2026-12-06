@@ -336,6 +336,7 @@ def build_stories(
     max_per_section: int | dict[str, int],
     coherence: float = 0.6,
     keep=None,
+    max_per_outlet: dict[str, int | None] | None = None,
 ) -> dict[str, list[Story]]:
     """Le sezioni "coverage" vengono raggruppate insieme (una notizia può stare in un feed di politica e in uno
     di economia); ogni sezione "recency" (istituzioni, dati, analisi) è raggruppata a parte, così un comunicato o
@@ -372,5 +373,15 @@ def build_stories(
         else:
             items.sort(key=lambda s: (s.score, s.last_published), reverse=True)
         cap = max_per_section.get(sec.id, 15) if isinstance(max_per_section, dict) else max_per_section
+        per_outlet = (max_per_outlet or {}).get(sec.id)
+        if per_outlet:
+            seen: dict[str, int] = {}
+            kept = []
+            for st in items:
+                o = st.lead.outlet
+                if seen.get(o, 0) < per_outlet:
+                    kept.append(st)
+                    seen[o] = seen.get(o, 0) + 1
+            items = kept
         by_section[sec.id] = items[:cap]
     return by_section

@@ -67,7 +67,7 @@ per i testi mostrati in pagina e si ferma a `deepl_monthly_budget` (450.000) car
   stati tradotti, quanti presi dalla cache e quali lingue non erano disponibili.
 
 Dove finiscono i dati: `data/news.db` (database degli articoli) vive nella cache di GitHub Actions;
-`archive/AAAA-MM-GG.json` (un file per giorno) viene salvato nel repository a ogni giro. Il commit quotidiano
+`archive/AAAA-MM-GG.json.gz` (un file compresso per giorno) viene salvato nel repository a ogni giro. Il commit quotidiano
 evita anche che GitHub disattivi i workflow pianificati dopo 60 giorni senza attività.
 
 ---
@@ -161,6 +161,10 @@ contano come due testate.
   domande ("…?"), titoli teaser ("Why…", "How…", "Inside…", "Opinion:", "Live:", "Podcast"…) o con meno di 4
   parole significative (`hide_teaser_titles: false` per tenerle).
 - Apertura, spalla e "Ultime ore" mostrano solo storie leggibili.
+- Titoli che non sono notizie ("AP News Search", "On Our Radar", "Newsletter"…: meno di 3 parole significative
+  in inglese) vengono scartati.
+- Nelle sezioni ordinate per orario ogni fonte occupa al massimo 3 posti (`max_per_outlet_recency`): senza questo
+  limite, nel primo giro reale la sezione Analisi era fatta per metà da NBER e per metà da Crisis Group.
 
 **Articolo tradotto al clic.** Per gli articoli leggibili non in italiano, "Leggi in italiano →" apre la pagina
 originale tradotta al volo da Google Traduttore (`translate.google.com/translate?sl=<lingua>&tl=it&u=<url>`); accanto
@@ -174,7 +178,9 @@ Per leggere certe lingue senza traduzione: `keep_original_links_for: ["en"]`.
 
 **Motori.** *Argos* (predefinito): modelli open source eseguiti in locale con CTranslate2, gratis e senza limiti;
 le coppie esistono quasi solo da/verso l'inglese, quindi tedesco→italiano passa per l'inglese. *DeepL* (facoltativo,
-passo 6 della sezione 1): migliore, usato solo per i testi mostrati, entro il budget mensile. Ogni traduzione è salvata
+passo 6 della sezione 1): migliore, usato per i titoli principali (`deepl_scope: headlines`) entro il budget
+mensile. Nel primo giro reale titoli e sommari principali da tradurre erano ~20.000 caratteri per giro: con i sommari
+(`headlines+summaries`) il piano gratuito da 500.000 caratteri/mese non basterebbe. Ogni traduzione è salvata
 nel database: un titolo già visto non viene ritradotto.
 
 ---
@@ -308,7 +314,7 @@ newsfeed/
   vendor/apply_bpe.py        tokenizzatore BPE per alcuni modelli Argos (licenza MIT)
   static/fonts/              font incluse e licenze
 .github/workflows/           esecuzione pianificata + GitHub Pages
-tests/test_pipeline.py       26 test (pytest)
+tests/test_pipeline.py       28 test (pytest)
 ```
 
 Test: `pip install pytest && python -m pytest -q`.

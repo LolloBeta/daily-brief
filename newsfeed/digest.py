@@ -8,6 +8,7 @@ Passi:
 """
 from __future__ import annotations
 
+import gzip
 import json
 import logging
 import re
@@ -46,6 +47,14 @@ def _filter(articles: list[Article], keywords: list[str]) -> list[Article]:
     if not kws:
         return articles
     return [a for a in articles if not any(k in a.title.lower() for k in kws)]
+
+
+def _is_junk(a: Article) -> bool:
+    """Titoli che non sono notizie: "AP News Search", "On Our Radar", "Newsletter"… (meno di 3 parole
+    significative). Si giudica solo sul testo inglese (originale o tradotto), per non scartare per errore
+    titoli in alfabeti diversi non ancora tradotti."""
+    text = a.title if a.lang in ("", "en") else a.title_en
+    return text is not None and len(tokenize(text)) < 3
 
 
 def _readable(st: Story) -> bool:
@@ -96,7 +105,8 @@ def _translate_display(stories: list[tuple[Story, Article]], cfg: Config, tr: Tr
                 if a.title_en:
                     pivot[a.title] = a.title_en
         if lead.summary and lead.lang and lead.lang != target:
-            want[(lead.lang, True)].add(lead.summary)
+            # i sommari vanno a DeepL solo se deepl_scope lo prevede (il piano gratuito non basta per tutto)
+            want[(lead.lang, cfg.settings.deepl_scope == "headlines+summaries")].add(lead.summary)
     out: dict[tuple[str, str], str] = {}
     if tr is None:
         return out
@@ -162,6 +172,7 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
 
     if translator is not None:
         _pivot_titles(articles, translator)
+    articles = [a for a in articles if not _is_junk(a)]
 
     def keep(st: Story) -> bool:
         # storie leggibili: sempre; solo titolo: solo se almeno un titolo dice la notizia da solo
@@ -175,6 +186,7 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
         max_per_section={sid: cfg.max_stories(sid) for sid in known},
         coherence=s.cluster_coherence,
         keep=keep,
+        max_per_outlet={sid: cfg.max_per_outlet(sid) for sid in known},
     )
     leads = {id(st): _lead(st, s.display_language) for v in by_section.values() for st in v}
     pairs = [(st, leads[id(st)]) for v in by_section.values() for st in v]
@@ -209,15 +221,27 @@ def build_digest(cfg: Config, articles: list[Article], failed_sources: list[dict
 
 
 def save_digest(digest: dict, archive_dir: Path) -> Path:
+    """Salva il digest compresso (~10 volte più piccolo: l'archivio sta nel repository)."""
     archive_dir.mkdir(parents=True, exist_ok=True)
-    path = archive_dir / f"{digest['date']}.json"
-    path.write_text(json.dumps(digest, ensure_ascii=False, indent=1), encoding="utf-8")
+    path = archive_dir / f"{digest['date']}.json.gz"
+    data = json.dumps(digest, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    path.write_bytes(gzip.compress(data, mtime=0))
+    (archive_dir / f"{digest['date']}.json").unlink(missing_ok=True)  # vecchio formato non compresso
     return path
 
 
 def load_digests(archive_dir: Path) -> list[dict]:
-    """Tutti i digest archiviati, dal più recente."""
+    """Tutti i digest archiviati, dal più recente (formati .json.gz e .json)."""
     if not archive_dir.exists():
         return []
-    files = sorted(archive_dir.glob("????-??-??.json"), reverse=True)
-    return [json.loads(f.read_text(encoding="utf-8")) for f in files]
+    by_date: dict[str, Path] = {}
+    for f in archive_dir.glob("????-??-??.json*"):
+        date = f.name[:10]
+        if f.name.endswith(".json.gz") or date not in by_date:
+            by_date[date] = f
+    out = []
+    for date in sorted(by_date, reverse=True):
+        f = by_date[date]
+        raw = gzip.decompress(f.read_bytes()) if f.suffix == ".gz" else f.read_bytes()
+        out.append(json.loads(raw.decode("utf-8")))
+    return out

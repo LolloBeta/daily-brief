@@ -19,6 +19,7 @@ Usi:
 """
 from __future__ import annotations
 
+import html
 import json
 import logging
 import os
@@ -177,7 +178,7 @@ class ArgosEngine:
             value = decode(res.hypotheses[0])
             if prefix and value.startswith(prefix):
                 value = value[len(prefix):]
-            out.append(value.strip())
+            out.append(html.unescape(value).strip())  # alcuni modelli producono &quot; ecc.
         return out
 
     def translate(self, texts: list[str], src: str, tgt: str) -> list[str]:
@@ -239,7 +240,7 @@ class DeepLEngine:
                                   headers={"Authorization": f"DeepL-Auth-Key {self.key}"})
             if r.status_code != 200:
                 raise TranslationUnavailable(f"DeepL HTTP {r.status_code}: {r.text[:120]}")
-            out += [t["text"] for t in r.json()["translations"]]
+            out += [html.unescape(t["text"]) for t in r.json()["translations"]]
         return out
 
 

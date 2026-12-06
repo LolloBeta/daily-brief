@@ -38,6 +38,7 @@ class Section:
     priority: int = 0                 # spareggio quando una storia è coperta in egual misura da feed di sezioni diverse
     window_hours: float | None = None # finestra propria (es. analisi: 72 h); default = settings.window_hours
     max_stories: int | None = None    # default = settings.max_stories_per_section
+    max_per_outlet: int | None = None # solo sezioni "recency": max storie della stessa testata (default settings)
 
 
 @dataclass
@@ -49,6 +50,7 @@ class Settings:
     similarity_threshold: float = 0.30
     cluster_coherence: float = 0.6
     max_stories_per_section: int = 15
+    max_per_outlet_recency: int = 3   # analisi/istituzioni/dati: evita che una sola fonte (es. NBER) riempia la sezione
     retention_days: int = 10
     feed_entries: int = 14
     timeout_seconds: float = 20
@@ -66,6 +68,7 @@ class Settings:
     keep_original_links_for: list[str] = field(default_factory=list)  # es. ["en"]: link diretti per queste lingue
     translation_beam_size: int = 2    # qualità/velocità del motore locale (1 = più veloce)
     deepl_monthly_budget: int = 450_000  # caratteri/mese da usare con DeepL (se c'è la chiave), poi motore locale
+    deepl_scope: str = "headlines"    # "headlines" = solo titoli principali; "headlines+summaries" = anche i sommari
     hide_teaser_titles: bool = True   # nascondi gli articoli a pagamento il cui titolo da solo non dice la notizia
 
 
@@ -104,6 +107,12 @@ class Config:
 
     def max_stories(self, sid: str) -> int:
         return self.section(sid).max_stories or self.settings.max_stories_per_section
+
+    def max_per_outlet(self, sid: str) -> int | None:
+        sec = self.section(sid)
+        if sec.rank != "recency":
+            return None
+        return sec.max_per_outlet or self.settings.max_per_outlet_recency
 
 
 @dataclass

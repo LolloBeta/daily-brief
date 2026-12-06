@@ -179,8 +179,14 @@ def parse_feed(content: bytes, source: Source, now: datetime | None = None) -> t
 def fetch_source(source: Source, session: requests.Session, timeout: float) -> FetchResult:
     t0 = time.monotonic()
     result = FetchResult(source=source)
+    headers = {"User-Agent": USER_AGENT, "Accept": ACCEPT}
     try:
-        r = session.get(source.url, timeout=timeout, headers={"User-Agent": USER_AGENT, "Accept": ACCEPT})
+        try:
+            r = session.get(source.url, timeout=timeout, headers=headers)
+            if r.status_code == 406:  # il server non accetta la nostra lista di formati: chiediamo "qualsiasi"
+                r = session.get(source.url, timeout=timeout, headers={**headers, "Accept": "*/*"})
+        except requests.Timeout:  # server lento: un secondo tentativo con più pazienza
+            r = session.get(source.url, timeout=timeout * 2, headers=headers)
         result.status = r.status_code
         if r.status_code >= 400:
             result.error = f"HTTP {r.status_code}"

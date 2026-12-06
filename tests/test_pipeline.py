@@ -14,6 +14,7 @@ from newsfeed.cluster import build_stories, cluster, tokenize
 from newsfeed.fetch import canonical_url, parse_feed
 from newsfeed.models import Article, Section, Source, load_config
 from newsfeed.store import Store
+from newsfeed.digest import load_digests
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
 
@@ -172,7 +173,7 @@ def test_run_end_to_end(project):
     assert "Quillon" in html  # senza data → datata con first_seen
 
     import json
-    d = json.loads(next((project / "archive").glob("*.json")).read_text())
+    d = load_digests(project / "archive")[0]
     geo = {s["id"]: s for s in d["sections"]}["geopolitica"]["stories"]
     assert geo[0]["n_outlets"] == 3
     econ = {s["id"]: s for s in d["sections"]}["economia"]["stories"]
@@ -187,7 +188,7 @@ def test_run_end_to_end(project):
 
     # una seconda esecuzione non duplica articoli e sovrascrive il digest del giorno
     assert main(["run", "-c", str(project / "config.yaml")]) == 0
-    assert len(list((project / "archive").glob("*.json"))) == 1
+    assert len(list((project / "archive").glob("*.json*"))) == 1
 
 
 def test_check_reports_broken(project, capsys):
@@ -279,7 +280,7 @@ def test_each_story_appears_once_on_page(project):
     import json
     from newsfeed.render import layout
     main(["run", "-c", str(project / "config.yaml")])
-    d = json.loads(next((project / "archive").glob("*.json")).read_text())
+    d = load_digests(project / "archive")[0]
     total = sum(len(s["stories"]) for s in d["sections"])
     lay = layout(d)
     placed = lay["front"] + lay["brief"] + lay["latest"] + lay["inst_top"] + [s for _, ss in lay["sections"] for s in ss]
@@ -524,3 +525,30 @@ def test_render_shows_readable_and_title_only(project):
     from newsfeed.translate import from_lang
     assert from_lang("en") == "dall'inglese" and from_lang("ar") == "dall'arabo" and from_lang("ru") == "dal russo"
     assert "Solo titolo" in html and "Originale in inglese: Norland raises rates" in html
+
+
+def test_junk_titles_and_per_outlet_cap():
+    t = NOW - timedelta(hours=1)
+    arts = [Article("AP", "AP", "geopolitica", "AP News Search", "https://ap/1", "", t, lang="en")]
+    topics = ["Mortgage risk and borrower leverage", "Tariff pass-through to consumer prices",
+              "Labour supply of older workers", "Mobile money taxation in Tanzania", "Food systems and nitrogen history",
+              "Drug use and administrative burden", "Venture capital and green innovation", "Housing supply elasticities"]
+    arts += [Article("NBER", "NBER", "analisi", topic, f"https://nber/{i}", "", t - timedelta(minutes=i), lang="en")
+             for i, topic in enumerate(topics)]
+    arts += [Article("ICG", "ICG", "analisi", "Avoiding Colombia's escalation trap in the north", "https://icg/1", "", t,
+                     lang="en")]
+    cfg = Config(settings=Settings(), sections=[Section("geopolitica", "G"),
+                 Section("analisi", "A", rank="recency")], sources=[], root=Path("."))
+    d = build_digest(cfg, arts, [], NOW, None)
+    sec = {s["id"]: s for s in d["sections"]}
+    assert sec["geopolitica"]["stories"] == []  # "AP News Search" scartato
+    outlets = [st["outlet"] for st in sec["analisi"]["stories"]]
+    assert outlets.count("NBER") == 3 and "ICG" in outlets
+
+
+def test_archive_is_compressed_and_backward_compatible(tmp_path):
+    from newsfeed.digest import save_digest
+    (tmp_path / "2026-12-05.json").write_text('{"date": "2026-12-05"}')
+    save_digest({"date": "2026-12-06", "x": 1}, tmp_path)
+    assert [d["date"] for d in load_digests(tmp_path)] == ["2026-12-06", "2026-12-05"]
+    assert (tmp_path / "2026-12-06.json.gz").exists()
