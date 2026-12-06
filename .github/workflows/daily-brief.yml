@@ -41,12 +41,15 @@ jobs:
           restore-keys: newsdb-
 
       # Modelli di traduzione (NLLB ~600 MB + Argos di riserva): scaricati al primo giro, poi dalla cache.
+      # La chiave dipende solo dalle lingue delle fonti: modificare config.yaml non fa riscaricare nulla.
       - name: Modelli di traduzione
-        uses: actions/cache@v4
+        id: models
+        uses: actions/cache/restore@v4
         with:
           path: models
-          key: models-v2-${{ hashFiles('sources.yaml', 'config.yaml') }}
+          key: models-v3-${{ hashFiles('sources.yaml') }}
           restore-keys: |
+            models-v3-
             models-v2-
             argos-models-v1-
 
@@ -57,11 +60,20 @@ jobs:
           DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }} # facoltativo: pulsante "Aggiorna ora" che avvia il giro dal sito
         run: python -m newsfeed run
 
+      # Salvati anche se il giro fallisce o va in timeout: traduzioni e testi già fatti non si rifanno.
       - name: Salva database
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: data
           key: newsdb-${{ github.run_id }}
+
+      - name: Salva modelli
+        if: always() && steps.models.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: models
+          key: models-v3-${{ hashFiles('sources.yaml') }}
 
       # I digest vengono committati: sono l'archivio storico e il commit quotidiano
       # evita che GitHub disattivi il workflow pianificato per inattività.
